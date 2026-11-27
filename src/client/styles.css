@@ -26,7 +26,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; margin: 0; }
 html, body { overflow-x: hidden; } /* never let the page slide sideways on phones */
-html { background: #0a3824; }
+html { background: var(--felt-deep); }
 body {
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   color: var(--text);
@@ -48,7 +48,8 @@ h3 { font-size: 1.05rem; }
 h4 { color: var(--gold-soft); margin-top: 1em; }
 small, .muted { color: var(--muted); }
 .tiny-text { font-size: .78rem; }
-.app { position: relative; z-index: 1; height: 100%; }
+.app { /* pinned to the screen edges instead of using vh/dvh, which iOS home-screen apps report wrongly */
+  position: fixed; inset: 0; z-index: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: none; }
 
 /* ---------- buttons ---------- */
 .btn {
@@ -142,7 +143,7 @@ small, .muted { color: var(--muted); }
 .ready-dot.off { background: rgba(226,87,76,.2); color: #ff9b92; }
 
 /* ---------- game table ---------- */
-.table-screen { height: 100%; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); max-width: 1200px; margin: 0 auto; touch-action: manipulation; }
+.table-screen { height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); max-width: 1200px; margin: 0 auto; touch-action: manipulation; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; flex-shrink: 0; }
 .tb-title { font-size: .78rem; color: var(--muted); text-align: center; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .btn.tiny { min-height: 36px; padding: 4px 9px; }
