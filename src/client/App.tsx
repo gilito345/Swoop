@@ -58,7 +58,8 @@ export default function App() {
   // Keep the address bar shareable while in a room.
   useEffect(() => {
     const code = screen === 'mp' ? remote.room?.code : undefined;
-    const target = code ? `/?room=${code}` : '/';
+    const base = import.meta.env.BASE_URL; // '/swoop/' on GitHub Pages
+    const target = code ? `${base}?room=${code}` : base;
     if (window.location.pathname + window.location.search !== target && !__STATIC__) window.history.replaceState(null, '', target);
   }, [screen, remote.room?.code]);
 

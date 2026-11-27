@@ -1,0 +1,140 @@
+// Swoop game server as a Supabase Edge Function (Deno).
+//
+// The game logic lives in src/shared/ and is bundled into ./service.js by `npm run build:function`
+// (the GitHub Action does this before deploying). This file only adds the Supabase pieces:
+//  - Postgres storage, with a row lock per room so simultaneous requests apply one at a time
+//  - a Realtime broadcast after every change, so phones know to fetch their (private) view
+//
+// Tables are created automatically on first use. Row Level Security is switched on with no policies,
+// so the public API keys can't read room data (which includes everyone's hand). Only this function,
+// connecting as the database owner, can.
+import postgres from 'npm:postgres@3.4.5';
+// deno-lint-ignore-file no-explicit-any
+import { handleRequest } from './service.js';
+
+const SCHEMA = `
+create table if not exists public.swoop_rooms (
+  code text primary key,
+  data jsonb not null,
+  version integer not null default 1,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.swoop_presence (
+  code text not null references public.swoop_rooms(code) on delete cascade,
+  player_id text not null,
+  last_seen timestamptz not null default now(),
+  primary key (code, player_id)
+);
+create index if not exists swoop_rooms_updated_at_idx on public.swoop_rooms (updated_at);
+alter table public.swoop_rooms enable row level security;
+alter table public.swoop_presence enable row level security;
+`;
+
+const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3, idle_timeout: 20, connect_timeout: 10 });
+
+let schemaReady: Promise<void> | null = null;
+function ensureSchema(): Promise<void> {
+  schemaReady ??= sql.unsafe(SCHEMA).then(() => undefined).catch((e: unknown) => {
+    // Two cold starts racing to create the tables can collide; the tables exist either way.
+    console.error('schema setup', e);
+    schemaReady = null;
+  });
+  return schemaReady;
+}
+
+const ms = (t: unknown) => new Date(t as string).getTime();
+const parse = (d: unknown) => (typeof d === 'string' ? JSON.parse(d) : d);
+
+const repo = {
+  async withRoom(code: string, fn: (row: any, presence: Record<string, number>, touch: (pid: string, at: number) => void) => Promise<any>) {
+    return await sql.begin(async (tx: any) => {
+      const rows = await tx`select data, version from public.swoop_rooms where code = ${code} for update`;
+      const row = rows.length ? { data: parse(rows[0].data), version: Number(rows[0].version) } : null;
+      const presence: Record<string, number> = {};
+      if (row) {
+        for (const p of await tx`select player_id, last_seen from public.swoop_presence where code = ${code}`) presence[p.player_id] = ms(p.last_seen);
+      }
+      const touches: [string, number][] = [];
+      const out = await fn(row, presence, (pid, at) => touches.push([pid, at]));
+      if (out.write === 'delete') {
+        await tx`delete from public.swoop_rooms where code = ${code}`;
+      } else if (row) {
+        if (out.write === 'save') {
+          await tx`update public.swoop_rooms set data = ${JSON.stringify(out.data)}::jsonb, version = ${out.version}, updated_at = now() where code = ${code}`;
+        }
+        for (const [pid, at] of touches) {
+          await tx`insert into public.swoop_presence (code, player_id, last_seen) values (${code}, ${pid}, to_timestamp(${at / 1000}))
+                   on conflict (code, player_id) do update set last_seen = excluded.last_seen`;
+        }
+      }
+      return out.result;
+    });
+  },
+
+  async insertRoom(code: string, data: unknown, playerId: string, at: number) {
+    return await sql.begin(async (tx: any) => {
+      const r = await tx`insert into public.swoop_rooms (code, data, version) values (${code}, ${JSON.stringify(data)}::jsonb, 1)
+                         on conflict (code) do nothing returning code`;
+      if (!r.length) return false;
+      await tx`insert into public.swoop_presence (code, player_id, last_seen) values (${code}, ${playerId}, to_timestamp(${at / 1000}))`;
+      return true;
+    });
+  },
+
+  async broadcast(code: string, version: number) {
+    const topic = `swoop:${code}`;
+    try {
+      await sql`select realtime.send(${JSON.stringify({ v: version })}::jsonb, 'v', ${topic}, false)`;
+      return;
+    } catch (e) {
+      console.error('realtime.send failed, trying the REST API', e);
+    }
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY');
+    const url = Deno.env.get('SUPABASE_URL');
+    if (!key || !url) return;
+    const res = await fetch(`${url}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ topic, event: 'v', payload: { v: version }, private: false }] })
+    });
+    if (!res.ok) console.error('broadcast failed', res.status, await res.text());
+  },
+
+  async sweep() {
+    // Rooms idle for 6 hours, or with nobody around for 30 minutes, are closed (like the original server).
+    await sql`delete from public.swoop_rooms r
+              where r.updated_at < now() - interval '6 hours'
+                 or (r.updated_at < now() - interval '30 minutes'
+                     and not exists (select 1 from public.swoop_presence p where p.code = r.code and p.last_seen > now() - interval '30 minutes'))`;
+  },
+
+  async countRooms() {
+    const r = await sql`select count(*)::int as n from public.swoop_rooms`;
+    return Number(r[0].n);
+  }
+};
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  try {
+    await ensureSchema();
+    if (req.method === 'GET') return json({ ok: true, rooms: await repo.countRooms() });
+    if (req.method !== 'POST') return json({ ok: false, error: 'Method not allowed', code: 'bad_request' }, 405);
+    const text = await req.text();
+    if (text.length > 16_000) return json({ ok: false, error: 'Request too large', code: 'bad_request' }, 413);
+    let body: unknown;
+    try { body = JSON.parse(text); } catch { return json({ ok: false, error: 'Invalid request', code: 'bad_request' }, 400); }
+    return json(await handleRequest(body, { repo, now: Date.now }));
+  } catch (e) {
+    console.error(e);
+    return json({ ok: false, error: 'Server error', code: 'server_error' }, 500);
+  }
+});

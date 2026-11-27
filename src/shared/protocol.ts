@@ -28,6 +28,10 @@ export interface RoomView {
   readyNext: boolean[];
   rematchVotes: boolean[];
   serverTime: number;
+  /** Room version; increases with every saved change. */
+  version?: number;
+  /** Server time when the next automatic step (AI move, timer) is due; clients ask the server to tick then. */
+  dueAt?: number | null;
 }
 
 export interface ChatMessage {

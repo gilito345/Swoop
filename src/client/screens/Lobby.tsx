@@ -4,7 +4,7 @@ import type { RemoteApi } from '../lib/controllers';
 import { RuleSettings } from '../components/Panels';
 
 export function inviteUrl(code: string) {
-  return `${window.location.origin}/?room=${code}`;
+  return `${window.location.origin}${import.meta.env.BASE_URL}?room=${code}`;
 }
 
 export function InviteBox({ code, toast }: { code: string; toast: (m: string) => void }) {

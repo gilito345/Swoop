@@ -1,0 +1,7 @@
+# Supabase CLI settings used when the GitHub Action deploys the game server.
+project_id = "swoop"
+
+[functions.swoop]
+# The game does its own authentication (a secret session token per player), so requests don't need a
+# Supabase user login.
+verify_jwt = false

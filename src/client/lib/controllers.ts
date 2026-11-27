@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { io, type Socket } from 'socket.io-client';
 import { applyAction, createGame, EngineError, nextHand, viewFor } from '../../shared/engine';
 import { chooseAction } from '../../shared/ai';
 import type { Ack, ChatMessage, JoinResult, RoomView } from '../../shared/protocol';
 import type { Action, GameSettings, GameState, PlayerView } from '../../shared/types';
 import { clearSession, loadSession, saveSession, saveSolo, type AnimSpeed, type SoloSave } from './storage';
+import { callServer, configured, RoomSignals } from './supabase';
 
 export interface SeatMeta {
   name: string;
@@ -115,6 +115,9 @@ export function useSoloGame(save: SoloSave | null, speed: AnimSpeed, paused: boo
 }
 
 // ------------------------------------------------------------------ multiplayer
+// The game server is a Supabase Edge Function. Every request is a plain HTTPS call; a Realtime channel
+// tells us when the room changed so we fetch our own private view. A regular heartbeat keeps our seat
+// marked as connected, and also catches up if a change signal was missed.
 export interface RemoteApi {
   connected: boolean;
   room: RoomView | null;
@@ -129,61 +132,200 @@ export interface RemoteApi {
   clearKicked: () => void;
 }
 
+interface Reply<T = unknown> extends Ack<T> { view?: RoomView; chat?: ChatMessage[]; same?: boolean }
+
+const HEARTBEAT_MS = 8000;
+const HEARTBEAT_OFFLINE_MS = 3000;
+
 export function useRemote(enabled: boolean): RemoteApi {
-  const sockRef = useRef<Socket | null>(null);
-  const [connected, setConnected] = useState(false);
+  const [connected, setConnected] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
   const [room, setRoom] = useState<RoomView | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [kicked, setKicked] = useState<string | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
 
-  useEffect(() => {
-    if (!enabled || sockRef.current) return;
-    const url = import.meta.env.VITE_SERVER_URL || undefined;
-    const s = io(url, { transports: ['websocket', 'polling'], reconnection: true, reconnectionDelay: 500, reconnectionDelayMax: 4000 });
-    sockRef.current = s;
-    s.on('connect', () => {
-      setConnected(true);
-      const sess = loadSession();
-      if (sess) {
-        s.emit('room:resume', { code: sess.code, token: sess.token }, (r: Ack) => {
-          if (!r.ok && (r.code === 'no_room' || r.code === 'bad_session')) { clearSession(); setRoom(null); }
-        });
+  const sessRef = useRef<{ code: string; token: string } | null>(null);
+  const roomRef = useRef<RoomView | null>(null);
+  const signalsRef = useRef<RoomSignals | null>(null);
+  const liveRef = useRef(false);
+  const lastSyncRef = useRef(0);
+  const syncingRef = useRef(false);
+  const pendingSyncRef = useRef(false);
+  const tickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const dropRoom = useCallback((reason?: string) => {
+    sessRef.current = null;
+    roomRef.current = null;
+    clearSession();
+    if (tickTimerRef.current) clearTimeout(tickTimerRef.current);
+    tickTimerRef.current = null;
+    setRoom(null);
+    setChat([]);
+    if (reason) setKicked(reason);
+  }, []);
+
+  const syncRef = useRef<(op?: string) => Promise<void>>(async () => {});
+
+  // Ask the server to run whatever is due (an AI move, a turn timer) at the right moment. The first
+  // connected player's phone does it on time; the others are a fallback a little later.
+  const offsetRef = useRef(0);
+  const scheduleTick = useCallback((v: RoomView) => {
+    if (tickTimerRef.current) clearTimeout(tickTimerRef.current);
+    tickTimerRef.current = null;
+    if (v.dueAt == null) return;
+    const first = v.seats.findIndex((s) => s.kind === 'human' && s.connected);
+    const serverNow = Date.now() + offsetRef.current;
+    const wait = Math.max(0, v.dueAt - serverNow) + (first === v.you.seat ? 60 : 2500);
+    tickTimerRef.current = setTimeout(() => { tickTimerRef.current = null; void syncRef.current('room:tick'); }, wait);
+  }, []);
+
+  const absorb = useCallback((r: Reply) => {
+    if (r.view) {
+      const cur = roomRef.current;
+      if (!cur || cur.code !== r.view.code || (r.view.version ?? 0) >= (cur.version ?? 0)) {
+        roomRef.current = r.view;
+        setRoom(r.view);
+        offsetRef.current = r.view.serverTime - Date.now();
+        setClockOffset(offsetRef.current);
+        scheduleTick(r.view);
       }
+    } else if (r.same && roomRef.current && !tickTimerRef.current) {
+      // Nothing changed. Re-arm only for a step still in the future; the heartbeat covers anything else.
+      const due = roomRef.current.dueAt;
+      if (due != null && due > Date.now() + offsetRef.current) scheduleTick(roomRef.current);
+    }
+    if (r.chat) {
+      const next = r.chat;
+      setChat((prev) => (prev.length === next.length && prev[prev.length - 1]?.id === next[next.length - 1]?.id ? prev : next));
+    }
+  }, [scheduleTick]);
+
+  const request = useCallback(async <T,>(body: Record<string, unknown>): Promise<Reply<T>> => {
+    let r: Reply<T>;
+    try {
+      r = await callServer<Reply<T>>(body);
+      setConnected(true);
+    } catch {
+      setConnected(false);
+      return { ok: false, error: 'Not connected - reconnecting…', code: 'offline' };
+    }
+    absorb(r);
+    return r;
+  }, [absorb]);
+
+  /** A request on behalf of our seat in the current room. */
+  const authed = useCallback(async <T,>(op: string, payload?: unknown): Promise<Reply<T>> => {
+    const s = sessRef.current;
+    if (!s) return { ok: false, error: 'You are not in a room.', code: 'no_room' };
+    lastSyncRef.current = Date.now();
+    const r = await request<T>({ op, payload, code: s.code, token: s.token, v: roomRef.current?.code === s.code ? roomRef.current.version : undefined });
+    if (!r.ok && sessRef.current === s) {
+      if (r.code === 'kicked') dropRoom(r.error ?? 'You were removed from the room.');
+      else if (r.code === 'no_room' || r.code === 'bad_session') dropRoom(op === 'room:resume' ? undefined : 'That room has closed.');
+    }
+    return r;
+  }, [request, dropRoom]);
+
+  const sync = useCallback(async (op = 'room:sync') => {
+    if (!sessRef.current) return;
+    if (syncingRef.current) { pendingSyncRef.current = true; return; }
+    syncingRef.current = true;
+    try { await authed(op); } finally {
+      syncingRef.current = false;
+      if (pendingSyncRef.current) { pendingSyncRef.current = false; void sync(); }
+    }
+  }, [authed]);
+  syncRef.current = sync;
+
+  // Rejoin a saved session when multiplayer is first switched on (e.g. after a refresh).
+  useEffect(() => {
+    if (!enabled || !configured || sessRef.current) return;
+    const sess = loadSession();
+    if (!sess) return;
+    sessRef.current = { code: sess.code, token: sess.token };
+    void authed('room:resume');
+  }, [enabled, authed]);
+
+  // Realtime change signals for the current room.
+  const code = room?.code;
+  useEffect(() => {
+    if (!code) return;
+    const sig = new RoomSignals(code, (v) => { if (v > (roomRef.current?.version ?? 0)) void syncRef.current(); }, (live) => {
+      liveRef.current = live;
+      if (live) void syncRef.current(); // catch up on anything missed while the channel was down
     });
-    s.on('disconnect', () => setConnected(false));
-    s.on('room:state', (v: RoomView) => { setRoom(v); setClockOffset(v.serverTime - Date.now()); });
-    s.on('chat:history', (m: ChatMessage[]) => setChat(m));
-    s.on('chat:message', (m: ChatMessage) => setChat((c) => [...c.slice(-79), m]));
-    s.on('room:kicked', (p: { reason: string }) => { setKicked(p.reason); setRoom(null); clearSession(); });
-    const onVis = () => { if (document.visibilityState === 'visible' && !s.connected) s.connect(); };
+    signalsRef.current = sig;
+    return () => { sig.close(); signalsRef.current = null; liveRef.current = false; };
+  }, [code]);
+
+  // Heartbeat (keeps our seat connected), and catching up when the phone comes back to the app.
+  useEffect(() => {
+    if (!code) return;
+    const beat = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const every = liveRef.current ? HEARTBEAT_MS : HEARTBEAT_OFFLINE_MS;
+      if (Date.now() - lastSyncRef.current >= every - 200) void syncRef.current();
+    }, 1000);
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      signalsRef.current?.wake();
+      void syncRef.current();
+    };
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('online', onVis);
-    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('online', onVis); };
-  }, [enabled]);
+    window.addEventListener('pageshow', onVis);
+    return () => {
+      clearInterval(beat);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('online', onVis);
+      window.removeEventListener('pageshow', onVis);
+    };
+  }, [code]);
 
-  const emit = useCallback(<T,>(ev: string, payload?: unknown) => new Promise<Ack<T>>((res) => {
-    const s = sockRef.current;
-    if (!s || !s.connected) return res({ ok: false, error: 'Not connected - reconnecting…', code: 'offline' });
-    const timer = setTimeout(() => res({ ok: false, error: 'The server did not respond.', code: 'timeout' }), 8000);
-    const cb = (r: Ack<T>) => { clearTimeout(timer); res(r); };
-    if (payload === undefined) s.emit(ev, cb); else s.emit(ev, payload, cb);
-  }), []);
+  useEffect(() => () => { if (tickTimerRef.current) clearTimeout(tickTimerRef.current); }, []);
 
-  const remember = (r: Ack<JoinResult>) => {
-    if (r.ok && r.data) saveSession({ code: r.data.code, token: r.data.token, at: Date.now() });
-    return r;
+  const emit = useCallback(async <T,>(ev: string, payload?: unknown): Promise<Ack<T>> => {
+    const { view: _v, chat: _c, same: _s, ...ack } = await authed<T>(ev, payload);
+    return ack;
+  }, [authed]);
+
+  const enter = async (r: Reply<JoinResult>): Promise<Ack<JoinResult>> => {
+    if (r.ok && r.data) {
+      sessRef.current = { code: r.data.code, token: r.data.token };
+      saveSession({ code: r.data.code, token: r.data.token, at: Date.now() });
+    }
+    const { view: _v, chat: _c, same: _s, ...ack } = r;
+    return ack;
   };
-  const waitConnected = async () => {
-    for (let i = 0; i < 60 && !sockRef.current?.connected; i++) await new Promise((r) => setTimeout(r, 100));
+  const notConfigured: Ack<JoinResult> = { ok: false, error: 'Online play is not set up on this site yet.', code: 'not_configured' };
+  const leaveCurrent = async () => {
+    // Like the original server: starting or joining another room leaves the current one.
+    if (sessRef.current) { await authed('room:leave'); dropRoom(); }
   };
 
   return {
     connected, room, chat, kicked, clockOffset, emit,
-    create: async (name, avatar) => { await waitConnected(); setChat([]); return remember(await emit<JoinResult>('room:create', { name, avatar })); },
-    join: async (code, name, avatar) => { await waitConnected(); setChat([]); return remember(await emit<JoinResult>('room:join', { code, name, avatar })); },
-    resume: async (code, token) => { await waitConnected(); return remember(await emit<JoinResult>('room:resume', { code, token })); },
-    leave: async () => { await emit('room:leave'); clearSession(); setRoom(null); setChat([]); },
+    create: async (name, avatar) => {
+      if (!configured) return notConfigured;
+      await leaveCurrent();
+      setChat([]);
+      return enter(await request<JoinResult>({ op: 'room:create', payload: { name, avatar } }));
+    },
+    join: async (joinCode, name, avatar) => {
+      if (!configured) return notConfigured;
+      await leaveCurrent();
+      setChat([]);
+      return enter(await request<JoinResult>({ op: 'room:join', payload: { code: joinCode, name, avatar } }));
+    },
+    resume: async (resumeCode, token) => {
+      if (!configured) return notConfigured;
+      if (sessRef.current?.code !== resumeCode || sessRef.current.token !== token) sessRef.current = { code: resumeCode, token };
+      const r = await authed<JoinResult>('room:resume');
+      if (r.ok) saveSession({ code: resumeCode, token, at: Date.now() });
+      const { view: _v, chat: _c, same: _s, ...ack } = r;
+      return ack;
+    },
+    leave: async () => { await authed('room:leave'); dropRoom(); },
     clearKicked: () => setKicked(null)
   };
 }

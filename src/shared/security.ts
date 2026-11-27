@@ -1,10 +1,31 @@
-import crypto from 'node:crypto';
+// Room codes, session tokens, sanitising and moderation. Uses only Web Crypto so the same code runs in
+// Supabase Edge Functions (Deno), Node 20+ (tests) and browsers.
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I confusion
 
+/** Unbiased random integer in [0, n). */
+export const cryptoRand = (n: number): number => {
+  const limit = Math.floor(0x100000000 / n) * n;
+  const a = new Uint32Array(1);
+  do { crypto.getRandomValues(a); } while (a[0] >= limit);
+  return a[0] % n;
+};
+
+function base64url(bytes: Uint8Array): string {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function randomBytes(n: number): Uint8Array {
+  const a = new Uint8Array(n);
+  crypto.getRandomValues(a);
+  return a;
+}
+
 export function roomCode(): string {
   let s = '';
-  for (let i = 0; i < 6; i++) s += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
+  for (let i = 0; i < 6; i++) s += CODE_ALPHABET[cryptoRand(CODE_ALPHABET.length)];
   return s;
 }
 
@@ -13,18 +34,17 @@ export function isRoomCode(s: unknown): s is string {
 }
 
 export function newToken(): string {
-  return crypto.randomBytes(24).toString('base64url');
+  return base64url(randomBytes(24));
 }
 
-export function hashToken(t: string): string {
-  return crypto.createHash('sha256').update(t).digest('hex');
+export async function hashToken(t: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function newId(prefix = ''): string {
-  return prefix + crypto.randomBytes(6).toString('base64url');
+  return prefix + base64url(randomBytes(6));
 }
-
-export const cryptoRand = (n: number) => crypto.randomInt(n);
 
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮]/g;
@@ -47,21 +67,4 @@ export function moderate(text: string): string {
 export function sanitizeChat(s: unknown): string {
   if (typeof s !== 'string') return '';
   return moderate(s.replace(CONTROL, '').trim().slice(0, 200));
-}
-
-/** Simple token bucket. */
-export class RateLimiter {
-  private buckets = new Map<string, { tokens: number; at: number }>();
-  constructor(private capacity: number, private perSecond: number) {}
-  take(key: string, cost = 1): boolean {
-    const now = Date.now();
-    const b = this.buckets.get(key) ?? { tokens: this.capacity, at: now };
-    b.tokens = Math.min(this.capacity, b.tokens + ((now - b.at) / 1000) * this.perSecond);
-    b.at = now;
-    if (b.tokens < cost) { this.buckets.set(key, b); return false; }
-    b.tokens -= cost;
-    this.buckets.set(key, b);
-    if (this.buckets.size > 10000) this.buckets.clear();
-    return true;
-  }
 }

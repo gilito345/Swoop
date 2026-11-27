@@ -1,104 +1,81 @@
-# Hosting brief — Swoop
+# Hosting brief — Swoop (GitHub Pages + Supabase)
 
-**For:** whoever is putting Swoop online (and their Claude).
-**Goal:** a public HTTPS address where friends open the site on their phones, create or join a private room, and play together in real time. Nobody should need an account, an app install or any setup on their own device.
+**Goal:** a public HTTPS address where friends open the site on their phones, create or join a private room, and play together in real time. Nobody needs an account, an app install or any setup on their own device.
 
-## Where things stand
+**Cost:** $0 on the free plans of GitHub and Supabase.
 
-The app is built and tested. **Hosting is the only remaining job.**
+## How it's put together
 
-- 51 automated tests pass (`npm test`): game rules, AI, and multiplayer over real sockets.
-- Browser tests pass at phone screen sizes (`npm run test:e2e`): a solo hand, and two separate browsers hosting, joining, playing, refreshing and rejoining.
-- Postgres storage has been tested against a real PostgreSQL 16 database. Rooms are saved, and a game in progress survives a server restart with players' cards intact.
-- `node scripts/smoke.mjs <url>` checks a running deployment end to end. It passes against a local production build.
-- **Not yet tested:** real iPhones and Android phones on a live HTTPS host. That's part of this job (see the checklist below).
-
-## What the app needs from a host
-
-| Need | Why |
-|---|---|
-| Node.js 20+ (22 recommended) | Runs the server |
-| **Long-lived WebSocket connections** | Live gameplay (Socket.IO) |
-| **Exactly one always-on instance** | Rooms live in the server's memory. Sleeping or scaling to zero drops live games, and multiple instances split rooms between them |
-| PostgreSQL (recommended) | Saves rooms so a restart or redeploy doesn't end games. Without it, rooms are saved as files, which most hosts wipe on redeploy |
-| HTTPS | Phone browsers need it for sharing, copy-to-clipboard and add-to-home-screen. Every option below provides it automatically |
-
-The app is a **single process**: it serves the website and the game server on one port (`$PORT`). There's no separate frontend to deploy.
-
-- **Build:** `npm ci && npm run build`
-- **Start:** `npm start` (runs `node dist/server/server/index.js`)
-- **Health check:** `GET /api/health` returns `{"ok":true,"rooms":N}`
-
-## Recommended path: Render
-
-The repo includes `render.yaml`, which describes a web service plus a Postgres database.
-
-1. Push this folder to a GitHub repo. It can be private.
-2. In Render: **New → Blueprint**, then select the repo. Render reads `render.yaml`, creates the service and the database, and connects them by setting `DATABASE_URL`.
-3. Wait for the deploy, then open the `https://….onrender.com` address.
-4. Run `node scripts/smoke.mjs https://….onrender.com`. It should end with `PASS`.
-
-**Check before you commit to a plan.** Plans and pricing change, so confirm these on Render's site:
-- `render.yaml` uses the paid **starter** web plan on purpose. Free web services sleep when idle, and a sleeping server drops live games.
-- The database is set to the **free** plan. Confirm how long Render keeps free databases before relying on it. If there's a time limit, upgrade the database or switch to another Postgres provider (Neon, Supabase, etc.) by setting `DATABASE_URL` yourself.
-
-## Other options
-
-These all work the same way: one instance, WebSockets on, `DATABASE_URL` set.
-
-- **Fly.io:** `fly launch --copy-config` (uses `fly.toml` and the `Dockerfile`), then `fly postgres create` and `fly postgres attach <db>`, then `fly deploy`. `fly.toml` already turns off auto-stop and keeps one machine running.
-- **Railway:** create a project from the repo and add the PostgreSQL plugin. Railway sets `DATABASE_URL`. Build command: `npm run build`. Start command: `npm start`.
-- **Any Docker host:** `docker build -t swoop .` then `docker run -p 3000:3000 -e DATABASE_URL=… -e FORCE_HTTPS=1 swoop`.
-- **VPS:** `npm ci && npm run build && npm start` under a process manager (systemd or pm2), behind Caddy or nginx for HTTPS. nginx must forward WebSocket upgrades:
-  ```nginx
-  location / {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection "upgrade";
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_read_timeout 3600s;
-  }
-  ```
-- **Won't work:** static or serverless-only hosts such as Vercel, Netlify or GitHub Pages. They can't keep a game server running.
-
-## Environment variables
-
-| Variable | Set it? | Notes |
+| Piece | Where it runs | What it does |
 |---|---|---|
-| `DATABASE_URL` | **Yes** | Postgres connection string. The `rooms` table is created automatically on boot (`db/schema.sql` shows it) |
-| `PGSSL` | If needed | Set to `1` if the database requires SSL but the URL has no `sslmode=require` |
-| `FORCE_HTTPS` | **Yes (`1`)** | Redirects plain HTTP to HTTPS behind the platform's proxy |
-| `PORT` | Usually no | Most platforms set it |
-| `DATA_DIR` | Only without Postgres | Folder for JSON room files. Must be on a persistent disk |
-| `CORS_ORIGIN`, `VITE_SERVER_URL` | No | Only for hosting the website and the server on different domains, which this setup doesn't do |
+| Website | **GitHub Pages** (`https://<user>.github.io/<repo>/`) | The game screens, solo mode and AI. Static files only. |
+| Game server | **Supabase Edge Function** `swoop` | Deals the cards, checks every move, plays AI turns, scoring, chat. Sends each phone only its own hand. |
+| Storage | **Supabase Postgres** (`swoop_rooms`, `swoop_presence`) | Rooms and games in progress. Tables are created automatically. Row Level Security is on with no policies, so the public key can't read them. |
+| Live updates | **Supabase Realtime** (public channel `swoop:<ROOM>`) | After every change, a tiny "the room changed" signal (just a version number). Each phone then fetches its own private view. No cards ever go over Realtime. |
 
-## Custom domain (optional)
+The **GitHub Action** (`.github/workflows/deploy.yml`) runs on every push to `main`. It runs the tests, deploys the Edge Function, builds the site and publishes it to Pages. Then it runs the smoke test against the live site.
 
-Add the domain in the platform's dashboard and create the DNS record it shows you. The platform issues the certificate. Nothing in the app changes: invite links and QR codes use whatever address the site was opened from.
+### What changed from the original Socket.IO server
+The rules engine (`src/shared/engine.ts`) and AI (`src/shared/ai.ts`) are unchanged. The room logic from `src/server/rooms.ts` was ported to `src/shared/roomcore.ts`, which runs inside a stateless function:
+- **Timers → due times.** The room stores when the next automatic step is due (an AI move 1.1 s after the last change, a turn-timer expiry, a grace period ending). Phones ask the server to "tick" at that moment. The first connected player's phone ticks on time; the others are a fallback 2.5 s later.
+- **Sockets → presence.** Each phone sends a heartbeat every 8 s (every 3 s if Realtime is down). A player counts as disconnected after 25 s of silence, and then the original grace period, AI cover and reclaim rules apply.
+- **One request at a time per room.** Each request locks the room's row (`select … for update`), so simultaneous moves apply in order, the same way the single-threaded server did.
 
-## Launch checklist
+## One-time setup (about 10 minutes, all doable from a phone browser)
 
-Work through these after deploying:
+1. **Create a Supabase project** at [supabase.com/dashboard](https://supabase.com/dashboard). Any name and region work, and you won't need the database password.
+   - Copy the **Project ID** (also called the project ref, e.g. `abcdefghijklmnopqrst`). You'll find it under Project Settings → General.
+2. **Create a Supabase access token** at [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens) → *Generate new token*. Copy it. GitHub uses it to deploy the game server.
+3. **Create a public GitHub repo** (e.g. `swoop`) and push this folder to it. Free GitHub accounts only get Pages for **public** repos. That's fine, because there are no secrets in the code.
+4. In the repo, open **Settings → Secrets and variables → Actions → New repository secret** and add:
+   - `SUPABASE_ACCESS_TOKEN`: the token from step 2
+   - `SUPABASE_PROJECT_REF`: the Project ID from step 1
+5. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
+6. **Actions tab → Deploy Swoop → Run workflow**, or push any commit. It takes about 3 minutes. When it's green, the last step ("Smoke test the live site") shows `PASS`, and the site is at `https://<user>.github.io/<repo>/`.
 
-- [ ] `node scripts/smoke.mjs https://<live-url>` prints `PASS`.
+Optional: if the workflow says it can't find the public key, add a third secret, `SUPABASE_PUBLIC_KEY`. Its value is the **Publishable key** from Supabase → Project Settings → API Keys.
+
+## Checking a deployment by hand
+
+```bash
+node scripts/smoke.mjs https://<ref>.supabase.co <publishable-key> https://<user>.github.io/<repo>/
+```
+It checks the server, the website, a full create/join/start round-trip, hidden hands, the Realtime signal, that room tables aren't readable with the public key, and rejoining. It ends with `PASS`.
+
+## Launch checklist (real phones)
+
+- [ ] The Action's smoke test prints `PASS`.
 - [ ] On an **iPhone (Safari)**, host a room. On an **Android phone (Chrome)**, join by scanning the QR code. Play a few turns, and check both screens show the same pile.
 - [ ] A third device joins by typing the six-character code.
 - [ ] Refresh one phone mid-game. It should come back to the same seat with the same cards.
-- [ ] Switch a phone to another app for about 30 seconds, then come back. It should reconnect by itself.
-- [ ] Redeploy or restart the service mid-game. Players should be able to rejoin the same game (this confirms Postgres is connected).
+- [ ] Switch a phone to another app for about 30 seconds, then come back. It should reconnect by itself. Other players will briefly see it as "Offline".
 - [ ] Turn a phone sideways. Landscape should be playable.
 - [ ] Solo mode works, and **Pause → Save & exit → Resume Game** restores the game.
 
+## Things to know about the free plans
+
+- **Supabase pauses free projects after a week with no activity.** If the game won't connect after a break, open the Supabase dashboard and restore the project. Rooms older than 6 hours are cleaned up anyway.
+- Usage limits are far above what a few friends will use. Each move is one function call plus one quick fetch per phone, and the free plan includes 500,000 function calls and 2 million Realtime messages a month.
+
 ## If something goes wrong
 
-- **"Connecting to the server…" never finishes, or the smoke test fails at "WebSocket connected":** WebSockets are blocked somewhere. Check the platform's WebSocket setting or the proxy's upgrade headers.
-- **Rooms vanish after a restart or redeploy:** `DATABASE_URL` isn't set, or the app can't reach the database. Check the startup logs.
-- **Players get randomly kicked, or rooms sometimes "don't exist":** more than one instance is running. Scale down to exactly one.
-- **Games drop after people stop playing for a while:** the service is sleeping. Use an always-on plan or setting.
-- **Postgres SSL errors on boot:** add `?sslmode=require` to the URL, or set `PGSSL=1`.
+- **The Action fails at "Check the one-time setup":** the two secrets are missing or misnamed.
+- **The Action fails at "Deploy the game server":** the access token or project ref is wrong, or the project is paused.
+- **The Action fails at "Publish on GitHub Pages":** Pages isn't set to "GitHub Actions" (step 5), or the repo is private on a free account.
+- **"Online play is not set up on this site yet":** the site was built without the Supabase settings. Re-run the Action.
+- **The smoke test fails at "realtime":** in Supabase → Realtime → Settings, make sure public channels are allowed (not "private channels only"). The game still works without Realtime, because phones fall back to checking every 3 seconds, but it feels slower.
+- **Players seem stuck waiting on an AI turn:** that turn runs when a phone asks for it. If every phone is in the background, the table waits until someone comes back. That's by design.
+- **Function logs:** Supabase dashboard → Edge Functions → `swoop` → Logs.
+
+## Local development
+
+```bash
+npm install
+cp .env.example .env      # fill in your Supabase URL and publishable key
+npm run dev               # website on http://localhost:5173, talking to your Supabase game server
+npm test                  # rules, AI and multiplayer tests (no Supabase needed)
+```
+To deploy the function by hand: `npm run build:function && npx supabase functions deploy swoop --project-ref <ref> --no-verify-jwt`.
 
 ## Out of scope for hosting
 

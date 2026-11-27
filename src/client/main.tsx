@@ -9,5 +9,5 @@ createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictM
 
 // Progressive Web App: offline shell + "Add to Home Screen". The site is fully playable without it.
 if (!__STATIC__ && 'serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  window.addEventListener('load', () => { navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}); });
 }

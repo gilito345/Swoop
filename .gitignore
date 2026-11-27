@@ -4,3 +4,8 @@ data
 test-results
 playwright-report
 .env
+.env.local
+# Generated from src/shared by `npm run build:function`
+supabase/functions/swoop/service.js
+supabase/.temp
+supabase/.branches

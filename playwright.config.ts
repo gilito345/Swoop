@@ -16,9 +16,11 @@ export default defineConfig({
     { name: 'mobile-chrome', use: { ...devices['Pixel 7'] } },
     { name: 'mobile-safari-viewport', use: { ...devices['iPhone 13'], browserName: 'chromium' } }
   ],
+  // Solo play needs no server, so the built site is enough. (Multiplayer is covered by the Vitest suite
+  // and, once deployed, by scripts/smoke.mjs and the launch checklist in HOSTING.md.)
   webServer: {
-    command: `npm run build && PORT=${PORT} STORE=memory node dist/server/server/index.js`,
-    url: `http://localhost:${PORT}/api/health`,
+    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000
   }

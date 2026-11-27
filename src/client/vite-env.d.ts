@@ -1,3 +1,8 @@
 /// <reference types="vite/client" />
-declare const __STATIC__: boolean;
-interface ImportMetaEnv { readonly VITE_SERVER_URL?: string }
+
+interface ImportMetaEnv {
+  /** e.g. https://abcdefghijklmnop.supabase.co */
+  readonly VITE_SUPABASE_URL?: string;
+  /** The project's public (anon / publishable) API key. Safe to ship in the website. */
+  readonly VITE_SUPABASE_KEY?: string;
+}
