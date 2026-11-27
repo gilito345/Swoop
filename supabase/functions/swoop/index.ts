@@ -45,6 +45,44 @@ function ensureSchema(): Promise<void> {
 const ms = (t: unknown) => new Date(t as string).getTime();
 const parse = (d: unknown) => (typeof d === 'string' ? JSON.parse(d) : d);
 
+
+/** Find a server-side key for the Realtime REST API (new-style secret keys, or the legacy service_role key). */
+function serverKey(): string | undefined {
+  const keys = Deno.env.get('SUPABASE_SECRET_KEYS');
+  if (keys) { try { const k = JSON.parse(keys); const v = k.default ?? Object.values(k)[0]; if (typeof v === 'string') return v; } catch { /* ignore */ } }
+  return Deno.env.get('SUPABASE_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? undefined;
+}
+
+/**
+ * Send the "room changed" signal on the public Realtime channel. Tries the Realtime REST API first (goes
+ * straight to Realtime), then broadcast-from-database (realtime.send). Returns what happened, for diagnostics.
+ */
+async function sendSignal(code: string, payload: Record<string, unknown>) {
+  const topic = `swoop:${code}`;
+  const out: { ok: boolean; rest?: string; sql?: string } = { ok: false };
+  const key = serverKey();
+  const url = Deno.env.get('SUPABASE_URL');
+  if (key && url) {
+    try {
+      const res = await fetch(`${url}/realtime/v1/api/broadcast`, {
+        method: 'POST',
+        headers: { apikey: key, ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ topic, event: 'v', payload, private: false }] })
+      });
+      out.rest = `${res.status} ${(await res.text()).slice(0, 200)}`;
+      if (res.ok) { out.ok = true; return out; }
+    } catch (e) { out.rest = `error ${(e as Error).message}`; }
+  } else {
+    out.rest = `no server key (url ${url ? 'set' : 'missing'})`;
+  }
+  try {
+    await sql`select realtime.send(${JSON.stringify(payload)}::jsonb, 'v', ${topic}, false)`;
+    out.sql = 'ok';
+    out.ok = true;
+  } catch (e) { out.sql = `error ${(e as Error).message}`; }
+  return out;
+}
+
 const repo = {
   async withRoom(code: string, fn: (row: any, presence: Record<string, number>, touch: (pid: string, at: number) => void) => Promise<any>) {
     return await sql.begin(async (tx: any) => {
@@ -82,22 +120,8 @@ const repo = {
   },
 
   async broadcast(code: string, version: number) {
-    const topic = `swoop:${code}`;
-    try {
-      await sql`select realtime.send(${JSON.stringify({ v: version })}::jsonb, 'v', ${topic}, false)`;
-      return;
-    } catch (e) {
-      console.error('realtime.send failed, trying the REST API', e);
-    }
-    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY');
-    const url = Deno.env.get('SUPABASE_URL');
-    if (!key || !url) return;
-    const res = await fetch(`${url}/realtime/v1/api/broadcast`, {
-      method: 'POST',
-      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: [{ topic, event: 'v', payload: { v: version }, private: false }] })
-    });
-    if (!res.ok) console.error('broadcast failed', res.status, await res.text());
+    const r = await sendSignal(code, { v: version });
+    if (!r.ok) console.error('broadcast failed', JSON.stringify(r));
   },
 
   async sweep() {
@@ -130,8 +154,12 @@ Deno.serve(async (req) => {
     if (req.method !== 'POST') return json({ ok: false, error: 'Method not allowed', code: 'bad_request' }, 405);
     const text = await req.text();
     if (text.length > 16_000) return json({ ok: false, error: 'Request too large', code: 'bad_request' }, 413);
-    let body: unknown;
+    let body: any;
     try { body = JSON.parse(text); } catch { return json({ ok: false, error: 'Invalid request', code: 'bad_request' }, 400); }
+    // Diagnostics for the smoke test: send a test signal (no game data) and report how it went.
+    if (body?.op === 'debug:realtime' && typeof body.code === 'string' && /^[A-Z0-9]{6}$/.test(body.code)) {
+      return json({ ok: true, data: await sendSignal(body.code, { test: true }) });
+    }
     return json(await handleRequest(body, { repo, now: Date.now }));
   } catch (e) {
     console.error(e);

@@ -80,4 +80,6 @@ jobs:
         uses: actions/deploy-pages@v4
 
       - name: Smoke test the live site
+        env:
+          SMOKE_VERBOSE: "1"
         run: node scripts/smoke.mjs "https://$SUPABASE_PROJECT_REF.supabase.co" "${{ steps.key.outputs.key }}" "${{ steps.pages.outputs.page_url }}"

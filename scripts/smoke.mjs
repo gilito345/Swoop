@@ -57,9 +57,10 @@ if (typeof WebSocket === 'undefined') {
   const ws = new WebSocket(`${base.replace(/\/$/, '').replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`);
   let joinedChannel = false;
   const signal = new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('no realtime signal within 10 seconds')), 10000);
+    const t = setTimeout(() => reject(new Error('no realtime signal within 20 seconds')), 20000);
     ws.onmessage = async (e) => {
       const m = JSON.parse(e.data);
+      if (process.env.SMOKE_VERBOSE) console.log('     ws <-', String(e.data).slice(0, 300));
       if (m.topic !== topic) return;
       if (m.event === 'phx_reply' && m.payload?.status === 'error') { clearTimeout(t); reject(new Error(`channel join refused: ${JSON.stringify(m.payload)}`)); }
       if (m.event === 'phx_reply' && m.payload?.status === 'ok' && !joinedChannel) {
@@ -75,7 +76,12 @@ if (typeof WebSocket === 'undefined') {
     topic, event: 'phx_join', ref: '1', join_ref: '1',
     payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false }, ...(key.startsWith('eyJ') ? { access_token: key } : {}) }
   }));
-  await signal.then((p) => step(`realtime change signal received (version ${p?.v})`), (e) => fail(`realtime: ${e.message}`));
+  await signal.then((p) => step(`realtime change signal received (version ${p?.v})`), async (e) => {
+    console.error(`     channel joined: ${joinedChannel}`);
+    const d = await call({ op: 'debug:realtime', code }).catch((x) => ({ error: x.message }));
+    console.error(`     server-side signal test: ${JSON.stringify(d)}`);
+    fail(`realtime: ${e.message}`);
+  });
   ws.close();
 }
 const started = await call({ op: 'lobby:start', ...host });
