@@ -1,0 +1,369 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { cardPoints, classifyForView, isSwoopCard, rankName, rankOrder } from '../../shared/engine';
+import type { Card as CardT, GameEvent } from '../../shared/types';
+import type { GameController } from '../lib/controllers';
+import { sfx } from '../lib/sound';
+import { Card, type CardTone } from './Card';
+
+type Pos = 'bottom' | 'left' | 'top' | 'right';
+const POS: Pos[] = ['bottom', 'left', 'top', 'right'];
+
+interface Props {
+  ctl: GameController;
+  sortMode: 'rank' | 'points' | 'none';
+  onSortMode: (m: 'rank' | 'points' | 'none') => void;
+  topBar: ReactNode;
+  overlay?: ReactNode;
+  side?: ReactNode;
+  onReplaceWithAI?: (seat: number) => void;
+  isHost?: boolean;
+  toast: (msg: string) => void;
+}
+
+interface Fx { id: number; kind: 'swoop' | 'collect'; cards: CardT[]; to?: Pos; label?: string }
+
+export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onReplaceWithAI, isHost, toast }: Props) {
+  const { view, seats, mySeat } = ctl;
+  const me = view.players[mySeat];
+  const posOf = (seat: number): Pos => POS[(seat - mySeat + 4) % 4];
+  const seatAt = (p: Pos) => (mySeat + POS.indexOf(p)) % 4;
+  const myTurn = view.phase === 'playing' && view.current === mySeat && !seats[mySeat]?.aiControlled;
+
+  const [selected, setSelected] = useState<string[]>([]);
+  const [mystery, setMystery] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<null | { ids: string[] }>(null);
+  const [busy, setBusy] = useState(false);
+  const [fx, setFx] = useState<Fx[]>([]);
+  const [banner, setBanner] = useState<{ id: number; text: string; sub?: string } | null>(null);
+  const [showLog, setShowLog] = useState(false);
+  const [dealKey, setDealKey] = useState(0);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const prevPile = useRef<CardT[]>(view.pile);
+  const lastEventId = useRef<number>(Math.max(0, ...view.log.map((e) => e.id)));
+  const wasMyTurn = useRef(myTurn);
+
+  // Clear selection whenever the table changes.
+  useEffect(() => { setSelected([]); setMystery(null); setConfirm(null); }, [view.seq]);
+
+  // Animations + sounds driven by authoritative events (purely cosmetic; never affects game flow).
+  useEffect(() => {
+    const fresh = view.log.filter((e) => e.id > lastEventId.current);
+    if (fresh.length) lastEventId.current = fresh[fresh.length - 1].id;
+    let pileBefore = prevPile.current;
+    for (const e of fresh) handleEvent(e, pileBefore);
+    prevPile.current = view.pile;
+    if (myTurn && !wasMyTurn.current) sfx.turn();
+    wasMyTurn.current = myTurn;
+
+    function handleEvent(e: GameEvent, before: CardT[]) {
+      const name = seats[e.seat]?.name ?? `Seat ${e.seat + 1}`;
+      switch (e.type) {
+        case 'deal': setDealKey((k) => k + 1); break;
+        case 'play': case 'add': sfx.play(); break;
+        case 'reveal': sfx.reveal(); if (e.cards?.[0]) setRevealed(e.cards[0].id); break;
+        case 'swoop': {
+          sfx.swoop();
+          const cards = [...before, ...(e.cards ?? [])].filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i);
+          addFx({ id: e.id, kind: 'swoop', cards });
+          setBanner({ id: e.id, text: 'SWOOP!', sub: `${name} ${e.swoopKind === 'four' ? 'made four of a kind' : `played a ${rankName(e.cards![0].rank)}`}` });
+          pileBefore = [];
+          break;
+        }
+        case 'collect': {
+          sfx.collect();
+          addFx({ id: e.id, kind: 'collect', cards: before, to: posOf(e.seat), label: `+${e.collectedCount}` });
+          pileBefore = [];
+          break;
+        }
+        case 'handEnd': if (e.seat === mySeat) sfx.win(); break;
+        default: break;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.seq, view.log.length]);
+
+  function addFx(f: Fx) {
+    setFx((all) => [...all, f]);
+    setTimeout(() => setFx((all) => all.filter((x) => x.id !== f.id)), 1400);
+  }
+  useEffect(() => {
+    if (!banner) return;
+    const t = setTimeout(() => setBanner(null), 1500);
+    return () => clearTimeout(t);
+  }, [banner]);
+
+  // ---------------------------------------------------------------- selection
+  const faceUps = me.table.map((t, i) => ({ card: t.faceUp, slot: i })).filter((x) => x.card) as { card: CardT; slot: number }[];
+  const hand = useMemo(() => {
+    const h = [...(me.hand ?? [])];
+    if (sortMode === 'rank') h.sort((a, b) => rankOrder(a.rank) - rankOrder(b.rank) || (a.rank === 'JK' ? 1 : 0) - (b.rank === 'JK' ? 1 : 0));
+    if (sortMode === 'points') h.sort((a, b) => cardPoints(b.rank) - cardPoints(a.rank) || rankOrder(a.rank) - rankOrder(b.rank));
+    return h;
+  }, [me.hand, sortMode]);
+  const allMine = [...hand, ...faceUps.map((f) => f.card)];
+  const selCards = allMine.filter((c) => selected.includes(c.id));
+  const selRank = selCards[0]?.rank;
+  const addPhase = view.turnPhase === 'addMatching';
+
+  function toneFor(c: CardT): CardTone {
+    if (!myTurn) return undefined;
+    if (addPhase) return c.rank === view.addRank ? 'valid' : 'dim';
+    const k = classifyForView(view, c.rank);
+    return k === 'normal' ? 'valid' : k === 'collect' ? 'collect' : 'swoop';
+  }
+
+  function tapCard(c: CardT) {
+    if (!myTurn || busy) return;
+    if (addPhase && c.rank !== view.addRank) { toast(`Only ${rankName(view.addRank!)}s can be added now.`); return; }
+    sfx.select();
+    setMystery(null);
+    setSelected((sel) => {
+      if (sel.includes(c.id)) return sel.filter((x) => x !== c.id);
+      const cur = allMine.find((x) => x.id === sel[0]);
+      if (cur && cur.rank !== c.rank) return [c.id];
+      return [...sel, c.id];
+    });
+  }
+
+  function tapMystery(slot: number) {
+    if (!myTurn || busy || addPhase) return;
+    if (!me.table[slot].mysteryAvailable) {
+      toast(me.table[slot].faceUp ? 'Play the face-up card first to uncover this Mystery Card.' : 'This Mystery Card was uncovered this turn - play it next turn.');
+      return;
+    }
+    sfx.select();
+    setSelected([]);
+    setMystery((m) => (m === slot ? null : slot));
+  }
+
+  async function send(a: Parameters<GameController['act']>[0]) {
+    setBusy(true);
+    const r = await ctl.act(a);
+    setBusy(false);
+    if (!r.ok) { sfx.error(); toast(r.error ?? 'That move is not allowed.'); }
+    return r;
+  }
+
+  const kind = selRank ? classifyForView(view, selRank) : null;
+  const top = view.pile[view.pile.length - 1];
+  const maxFourBlocked = !!selRank && view.settings.maxFourMatching && kind !== 'swoopCard' &&
+    ((kind === 'normal' && top?.rank === selRank ? view.run : 0) + selCards.length > 4 || (addPhase && view.run + selCards.length > 4));
+
+  function playSelected() {
+    if (!selCards.length) return;
+    if (maxFourBlocked) { toast('No more than four matching cards together (house rule).'); return; }
+    if (addPhase) { void send({ type: 'add', cardIds: selected }); return; }
+    if (kind === 'collect') { setConfirm({ ids: selected }); return; }
+    void send({ type: 'play', cardIds: selected });
+  }
+
+  const pilePts = view.pile.reduce((s, c) => s + cardPoints(c.rank), 0);
+
+  // ---------------------------------------------------------------- turn timer
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!ctl.turnDeadline) return;
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [ctl.turnDeadline]);
+  const secsLeft = ctl.turnDeadline ? Math.max(0, Math.ceil((ctl.turnDeadline - now) / 1000)) : null;
+
+  // ---------------------------------------------------------------- render helpers
+  function renderOpponent(pos: Pos) {
+    const seat = seatAt(pos);
+    const p = view.players[seat];
+    const meta = seats[seat];
+    const active = view.phase === 'playing' && view.current === seat;
+    return (
+      <div className={`opp opp-${pos} ${active ? 'active' : ''}`}>
+        <div className="opp-head">
+          <span className="avatar">{meta?.avatar || '🤖'}</span>
+          <div className="opp-info">
+            <div className="opp-name">
+              {meta?.name}
+              {view.dealer === seat && <span key={`d${view.handNumber}`} className="dealer-chip" title="Dealer">D</span>}
+            </div>
+            <div className="opp-sub">
+              <span key={view.scores[seat]} className="score-pop">{view.scores[seat]} pts</span>
+              {ctl.multiplayer && meta?.kind === 'human' && (
+                <span className={`conn ${meta.connected ? 'on' : 'off'}`} title={meta.connected ? 'Connected' : 'Disconnected'} />
+              )}
+              {meta?.aiControlled && <span className="tag">AI covering</span>}
+              {meta?.kind === 'ai' && <span className="tag">AI</span>}
+            </div>
+          </div>
+          {active && secsLeft != null && <span className="timer">{secsLeft}</span>}
+        </div>
+        <div className="opp-cards">
+          <span className="hand-count" title="Cards in hand"><span className="mini-back" />{p.handCount}</span>
+          <div className="opp-table">
+            {p.table.map((t, i) => (
+              <div className="slot-mini" key={i}>
+                {t.hasMystery && <Card back size="xs" className="under" />}
+                {t.faceUp && <Card card={t.faceUp} size="xs" className="over" />}
+                {!t.hasMystery && !t.faceUp && <span className="slot-empty" />}
+              </div>
+            ))}
+          </div>
+        </div>
+        {isHost && ctl.multiplayer && meta?.kind === 'human' && !meta.connected && !meta.aiControlled && onReplaceWithAI && (
+          <button className="btn tiny" onClick={() => onReplaceWithAI(seat)}>Replace with AI</button>
+        )}
+      </div>
+    );
+  }
+
+  // Fit the hand to the available width; past a point, fall back to horizontal scrolling.
+  const handRef = useRef<HTMLDivElement>(null);
+  const [handWidth, setHandWidth] = useState(360);
+  useEffect(() => {
+    const el = handRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHandWidth(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const cardW = handRef.current?.querySelector('.card')?.getBoundingClientRect().width ?? 60;
+  const fit = hand.length > 1 ? 1 - (handWidth - 16 - cardW) / ((hand.length - 1) * cardW) : 0;
+  const overlap = Math.min(0.55, Math.max(0.04, fit)); // keep >= 45% of each card tappable; beyond that, scroll
+  const meActive = view.phase === 'playing' && view.current === mySeat;
+
+  return (
+    <div className="table-screen">
+      {topBar}
+      <div className="felt">
+        {renderOpponent('top')}
+        {renderOpponent('left')}
+        {renderOpponent('right')}
+
+        <div className="center">
+          <div className="pile-meta">
+            <span>Pile <b>{view.pile.length}</b></span>
+            {view.run > 1 && <span className={`run run-${view.run}`}>{view.run}× {rankName(top!.rank)}</span>}
+            {view.pile.length > 0 && <span className="muted">{pilePts} pts</span>}
+          </div>
+          <div className={`pile ${view.pile.length === 0 ? 'empty' : ''}`} aria-label={`Pile with ${view.pile.length} cards`}>
+            {view.pile.length === 0 && <span className="pile-empty-label">Empty pile<br /><small>any card</small></span>}
+            {view.pile.slice(-6).map((c, i, arr) => (
+              <Card key={c.id} card={c} size="lg" className={`pile-card ${c.id === revealed ? 'reveal-flip' : 'card-in'}`}
+                style={{ ['--i' as string]: i - arr.length + 1, zIndex: i } as React.CSSProperties} />
+            ))}
+            {fx.map((f) => (
+              <div key={f.id} className={`fx fx-${f.kind} ${f.to ? `to-${f.to}` : ''}`}>
+                {f.cards.slice(-8).map((c, i) => (
+                  <Card key={c.id} card={c} size="lg" className="fx-card" style={{ ['--i' as string]: i } as React.CSSProperties} />
+                ))}
+                {f.label && <span className="fx-label">{f.label}</span>}
+              </div>
+            ))}
+          </div>
+          <div className="pile-foot muted">Removed {view.removedCount} · Undealt {view.undealtCount}</div>
+        </div>
+
+        {banner && (
+          <div key={banner.id} className="swoop-banner" role="status">
+            <div className="swoop-word">{banner.text}</div>
+            {banner.sub && <div className="swoop-sub">{banner.sub}</div>}
+          </div>
+        )}
+      </div>
+
+      <div className={`me ${meActive ? 'active' : ''}`}>
+        <div className="me-head">
+          <span className="avatar">{seats[mySeat]?.avatar}</span>
+          <b>{seats[mySeat]?.name}</b>
+          {view.dealer === mySeat && <span className="dealer-chip">D</span>}
+          <span key={view.scores[mySeat]} className="score-pop">{view.scores[mySeat]} pts</span>
+          <span className="muted">{me.totalCards} cards</span>
+          <span className="status">
+            {seats[mySeat]?.aiControlled ? 'The AI is covering your seat - you regain control at the end of this turn'
+              : myTurn ? (addPhase ? `Add more ${rankName(view.addRank!)}s or end your turn` : 'Your turn')
+              : view.phase === 'playing' ? `${seats[view.current]?.name}'s turn` : ''}
+            {meActive && secsLeft != null && <span className={`timer ${secsLeft <= 10 ? 'urgent' : ''}`}>{secsLeft}s</span>}
+          </span>
+        </div>
+
+        <div className="my-table">
+          {me.table.map((t, i) => (
+            <div className="slot" key={i}>
+              {t.hasMystery && (
+                <Card back size="md" className="under" available={myTurn && !addPhase && t.mysteryAvailable}
+                  selected={mystery === i} onClick={!t.faceUp ? () => tapMystery(i) : undefined} />
+              )}
+              {t.faceUp && (
+                <Card card={t.faceUp} size="md" className="over" selected={selected.includes(t.faceUp.id)} tone={toneFor(t.faceUp)}
+                  onClick={() => tapCard(t.faceUp!)} />
+              )}
+              {!t.hasMystery && !t.faceUp && <span className="slot-empty big" />}
+            </div>
+          ))}
+        </div>
+
+        <div className="hand-scroll" ref={handRef} style={{ ['--overlap' as string]: overlap } as React.CSSProperties}>
+          <div className="hand" key={dealKey}>
+            {hand.map((c, i) => (
+              <Card key={c.id} card={c} size="lg" className="deal-in" style={{ ['--d' as string]: i } as React.CSSProperties}
+                selected={selected.includes(c.id)} tone={toneFor(c)} onClick={() => tapCard(c)} />
+            ))}
+            {!hand.length && <span className="muted empty-hand">No cards in hand</span>}
+          </div>
+        </div>
+
+        <div className="controls">
+          {myTurn && !addPhase && mystery != null && (
+            <button className="btn primary" disabled={busy} onClick={() => send({ type: 'mystery', slot: mystery })}>Reveal Mystery Card</button>
+          )}
+          {myTurn && selCards.length > 0 && (
+            <button className={`btn ${kind === 'collect' && !addPhase ? 'warn' : kind === 'swoopCard' ? 'gold' : 'primary'}`} disabled={busy || maxFourBlocked} onClick={playSelected}>
+              {addPhase ? `Add ${selCards.length}` : kind === 'collect' ? 'Collect Pile & Play' : kind === 'swoopCard' ? `SWOOP! (${selCards.length})` : `Play ${selCards.length}`}
+            </button>
+          )}
+          {myTurn && addPhase && <button className="btn" disabled={busy} onClick={() => send({ type: 'pass' })}>End Turn</button>}
+          {(selCards.length > 0 || mystery != null) && <button className="btn ghost" onClick={() => { setSelected([]); setMystery(null); }}>Deselect</button>}
+          <button className="btn ghost" onClick={() => onSortMode(sortMode === 'rank' ? 'points' : sortMode === 'points' ? 'none' : 'rank')}>
+            Sort: {sortMode === 'rank' ? 'Rank' : sortMode === 'points' ? 'Points' : 'Dealt'}
+          </button>
+          <button className="btn ghost" onClick={() => setShowLog((s) => !s)}>Log</button>
+        </div>
+        {myTurn && !selCards.length && mystery == null && !addPhase && (
+          <div className="hint">Tap cards of one rank to play. <span className="lg-valid">Green</span> = play · <span className="lg-collect">Amber</span> = collect pile · <span className="lg-swoop">Gold</span> = Swoop</div>
+        )}
+      </div>
+
+      {showLog && (
+        <div className="log-drawer" onClick={() => setShowLog(false)}>
+          <div className="log-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="row-between"><h3>Activity</h3><button className="btn tiny" onClick={() => setShowLog(false)}>Close</button></div>
+            <ol className="log-list">
+              {[...view.log].reverse().map((e) => (
+                <li key={e.id} className={`log-${e.type}`}>
+                  {e.type === 'deal' ? `— New hand dealt by ${seats[e.seat]?.name} —`
+                    : e.type === 'handEnd' ? `🏆 ${seats[e.seat]?.name} won the hand`
+                    : e.type === 'gameEnd' ? '🏁 Game over'
+                    : `${seats[e.seat]?.name} ${e.text}`}
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
+
+      {confirm && (
+        <div className="modal-back">
+          <div className="modal small">
+            <h3>Collect the pile?</h3>
+            <p>Your {rankName(selRank!)} is higher than the {top ? rankName(top.rank) : ''} on top. You will pick up <b>{view.pile.length}</b> card{view.pile.length === 1 ? '' : 's'} ({pilePts} pts) and your card starts the new pile.</p>
+            <div className="row-end">
+              <button className="btn ghost" onClick={() => setConfirm(null)}>Cancel</button>
+              <button className="btn warn" onClick={() => { const ids = confirm.ids; setConfirm(null); void send({ type: 'play', cardIds: ids, collect: true }); }}>Collect & Play</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {side}
+      {overlay}
+    </div>
+  );
+}
+
+export function isSpecial(c: CardT) { return isSwoopCard(c.rank); }

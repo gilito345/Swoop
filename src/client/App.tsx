@@ -1,0 +1,264 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Table } from './components/Table';
+import { GameOver, HandSummary, Modal, RulesContent } from './components/Overlays';
+import { ChatPanel, ConfirmButton, PersonalSettings, ReactionBubbles, RuleSettings, StatsView } from './components/Panels';
+import { newSoloGame, remoteController, SPEED_FACTOR, useRemote, useSoloGame } from './lib/controllers';
+import { setSoundEnabled } from './lib/sound';
+import {
+  clearSolo, EMPTY_STATS, loadPrefs, loadSession, loadSolo, loadStats, recordProgress, savePrefs, saveSolo, saveStats, type Prefs, type SoloSave
+} from './lib/storage';
+import { HostJoin, Menu, SoloSetup } from './screens/Menu';
+import { InviteBox, Lobby } from './screens/Lobby';
+
+declare const __STATIC__: boolean;
+
+type Screen = 'menu' | 'solo-setup' | 'solo' | 'host' | 'join' | 'mp';
+type ModalKind = 'rules' | 'settings' | 'stats' | 'pause' | 'leave' | 'invite' | null;
+
+export default function App() {
+  const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
+  const setPrefs = useCallback((p: Partial<Prefs>) => setPrefsState((cur) => { const n = { ...cur, ...p }; savePrefs(n); return n; }), []);
+  useEffect(() => { setSoundEnabled(prefs.sound); }, [prefs.sound]);
+  useEffect(() => { document.documentElement.style.setProperty('--spd', String(SPEED_FACTOR[prefs.animSpeed])); }, [prefs.animSpeed]);
+
+  const params = useMemo(() => new URLSearchParams(window.location.search), []);
+  const roomParam = params.get('room')?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) ?? '';
+  const initialSession = useMemo(() => (__STATIC__ ? null : loadSession()), []);
+
+  const [screen, setScreen] = useState<Screen>(() => {
+    if (__STATIC__) return 'menu';
+    if (roomParam && initialSession?.code === roomParam) return 'mp';
+    if (roomParam) return 'join';
+    return 'menu';
+  });
+  const [modal, setModal] = useState<ModalKind>(null);
+  const [toastMsg, setToastMsg] = useState<{ id: number; text: string } | null>(null);
+  const toast = useCallback((text: string) => setToastMsg({ id: Date.now(), text }), []);
+  useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(null), 2600); return () => clearTimeout(t); }, [toastMsg]);
+
+  // ---------------------------------------------------------------- solo
+  const [soloSave, setSoloSave] = useState<SoloSave | null>(() => loadSolo());
+  const soloPaused = screen !== 'solo' || modal === 'pause';
+  const solo = useSoloGame(screen === 'solo' ? soloSave : null, prefs.animSpeed, soloPaused, prefs.avatar);
+
+  // ---------------------------------------------------------------- multiplayer
+  const [mpEnabled, setMpEnabled] = useState(() => !__STATIC__ && (screen === 'mp' || screen === 'join' || !!initialSession));
+  const remote = useRemote(mpEnabled);
+  const [busy, setBusy] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const lastChatCount = useRef(0);
+  useEffect(() => {
+    const n = remote.chat.filter((m) => m.kind === 'text').length;
+    if (!chatOpen && n > lastChatCount.current) setUnread((u) => u + n - lastChatCount.current);
+    lastChatCount.current = n;
+  }, [remote.chat, chatOpen]);
+  useEffect(() => { if (remote.kicked) { toast(remote.kicked); setScreen('menu'); remote.clearKicked(); } }, [remote.kicked, remote, toast]);
+  useEffect(() => { if (remote.room && (screen === 'host' || screen === 'join')) setScreen('mp'); }, [remote.room, screen]);
+  // Keep the address bar shareable while in a room.
+  useEffect(() => {
+    const code = screen === 'mp' ? remote.room?.code : undefined;
+    const target = code ? `/?room=${code}` : '/';
+    if (window.location.pathname + window.location.search !== target && !__STATIC__) window.history.replaceState(null, '', target);
+  }, [screen, remote.room?.code]);
+
+  // Record statistics as hands and games finish.
+  useEffect(() => {
+    const v = solo.controller?.view;
+    if (screen === 'solo' && v) recordProgress(v, `solo:${v.gameId}`, false);
+  }, [solo.version, screen, solo.controller?.view]);
+  useEffect(() => {
+    const v = remote.room?.game;
+    if (v) recordProgress(v, `mp:${remote.room!.code}:${v.gameId}`, true);
+  }, [remote.room]);
+
+  const mutedSeats = useMemo(() => {
+    const seats = remote.room?.seats ?? [];
+    return seats.map((s, i) => (s.playerId && prefs.mutedPlayers.includes(s.playerId) ? i : -1)).filter((i) => i >= 0);
+  }, [remote.room?.seats, prefs.mutedPlayers]);
+
+  const leaveMp = async () => {
+    await remote.leave();
+    setModal(null);
+    setScreen('menu');
+  };
+
+  async function hostOrJoin(code: string) {
+    setBusy(true);
+    setPrefs({ name: prefs.name.trim() });
+    const r = screen === 'host' ? await remote.create(prefs.name.trim(), prefs.avatar) : await remote.join(code, prefs.name.trim(), prefs.avatar);
+    setBusy(false);
+    if (!r.ok) toast(r.error ?? 'Could not connect');
+    else setScreen('mp');
+  }
+
+  const startSolo = () => {
+    const s = newSoloGame(prefs.soloSettings, prefs.name.trim() || 'You');
+    saveSolo(s); // persist immediately so pausing before the first move still resumes
+    setSoloSave(s);
+    setScreen('solo');
+  };
+
+  const resume = async () => {
+    if (initialSession || loadSession()) {
+      const sess = loadSession();
+      if (sess) {
+        setMpEnabled(true);
+        const r = await remote.resume(sess.code, sess.token);
+        if (r.ok) { setScreen('mp'); return; }
+        toast(r.error ?? 'Could not rejoin that room.');
+      }
+    }
+    const s = loadSolo();
+    if (s) { setSoloSave(s); setScreen('solo'); }
+  };
+
+  // ---------------------------------------------------------------- render
+  let body: React.ReactNode = null;
+  const modals = (
+    <>
+      {modal === 'rules' && <Modal title="How to play" onClose={() => setModal(null)} wide><RulesContent />{remote.room && screen === 'mp' && <><h4>This room's rules</h4><RuleSettings value={remote.room.settings} multiplayer disabled /></>}</Modal>}
+      {modal === 'settings' && (
+        <Modal title="Settings" onClose={() => setModal(null)}>
+          <PersonalSettings prefs={prefs} onChange={setPrefs} />
+          <p className="muted tiny-text">These personal preferences only affect your device.</p>
+        </Modal>
+      )}
+      {modal === 'stats' && <Modal title="Statistics" onClose={() => setModal(null)} wide><StatsView stats={loadStats()} onReset={() => { saveStats(EMPTY_STATS); setModal(null); }} /></Modal>}
+      {modal === 'invite' && remote.room && <Modal title="Invite friends" onClose={() => setModal(null)}><InviteBox code={remote.room.code} toast={toast} /><p className="muted">The game has started - only existing players can rejoin this room.</p></Modal>}
+      {modal === 'leave' && (
+        <Modal title="Leave the game?" onClose={() => setModal(null)}>
+          <p>{screen === 'mp' && remote.room?.phase !== 'lobby' ? 'An AI opponent will take over your seat and you will not be able to rejoin.' : 'You will leave this room.'}</p>
+          <div className="row-end"><button className="btn ghost" onClick={() => setModal(null)}>Stay</button><button className="btn danger" onClick={leaveMp}>Leave</button></div>
+        </Modal>
+      )}
+    </>
+  );
+
+  if (screen === 'menu') {
+    body = <Menu canResumeSolo={!!loadSolo()} canResumeMp={!!loadSession() && !__STATIC__} onSolo={() => setScreen('solo-setup')}
+      onHost={() => { setMpEnabled(true); setScreen('host'); }} onJoin={() => { setMpEnabled(true); setScreen('join'); }}
+      onResume={resume} onRules={() => setModal('rules')} onSettings={() => setModal('settings')} onStats={() => setModal('stats')} />;
+  } else if (screen === 'solo-setup') {
+    body = <SoloSetup settings={prefs.soloSettings} name={prefs.name} avatar={prefs.avatar} onName={(name) => setPrefs({ name })}
+      onAvatar={(avatar) => setPrefs({ avatar })} onSettings={(s) => setPrefs({ soloSettings: { ...prefs.soloSettings, ...s } })}
+      onStart={startSolo} onBack={() => setScreen('menu')} />;
+  } else if (screen === 'host' || screen === 'join') {
+    body = <HostJoin mode={screen} name={prefs.name} avatar={prefs.avatar} initialCode={roomParam} onName={(name) => setPrefs({ name })}
+      onAvatar={(avatar) => setPrefs({ avatar })} onSubmit={hostOrJoin} onBack={() => setScreen('menu')} busy={busy} connected={remote.connected} />;
+  } else if (screen === 'solo' && solo.controller) {
+    const ctl = solo.controller;
+    const v = ctl.view;
+    body = (
+      <Table ctl={ctl} sortMode={prefs.sortMode} onSortMode={(sortMode) => setPrefs({ sortMode })} toast={toast}
+        topBar={
+          <div className="topbar">
+            <button className="btn ghost tiny" onClick={() => setModal('pause')} aria-label="Pause">❚❚ Pause</button>
+            <span className="tb-title">Hand {v.handNumber} · to {v.settings.endScore} · {v.settings.aiDifficulty} AI</span>
+            <span className="row-gap">
+              <button className="btn ghost tiny" onClick={() => setModal('rules')}>Rules</button>
+              <button className="btn ghost tiny" onClick={() => setModal('settings')}>⚙︎</button>
+            </span>
+          </div>
+        }
+        overlay={
+          <>
+            {v.phase === 'handOver' && <HandSummary view={v} seats={ctl.seats} mySeat={0} onContinue={solo.continueHand} />}
+            {v.phase === 'gameOver' && (
+              <GameOver view={v} seats={ctl.seats} mySeat={0} actions={<>
+                <button className="btn ghost" onClick={() => { clearSolo(); setSoloSave(null); setScreen('menu'); }}>Main menu</button>
+                <button className="btn primary" onClick={() => { clearSolo(); startSolo(); }}>Play again</button>
+              </>} />
+            )}
+            {modal === 'pause' && (
+              <Modal title="Paused" onClose={() => setModal(null)}>
+                <div className="stack">
+                  <button className="btn primary big" onClick={() => setModal(null)}>Resume</button>
+                  <button className="btn big" onClick={() => { setModal(null); setScreen('menu'); toast('Game saved - resume from the menu'); }}>Save & exit to menu</button>
+                  <button className="btn big" onClick={() => setModal('rules')}>Rules</button>
+                  <ConfirmButton label="New game" confirmLabel="Tap again to abandon this game" onConfirm={() => { clearSolo(); setModal(null); startSolo(); }} />
+                </div>
+              </Modal>
+            )}
+          </>
+        } />
+    );
+  } else if (screen === 'mp') {
+    const room = remote.room;
+    if (!room) {
+      body = (
+        <div className="screen center-screen">
+          <h1 className="logo small">SWOOP</h1>
+          <p>{remote.connected ? 'Rejoining your room…' : 'Connecting to the server…'}</p>
+          <button className="btn" onClick={() => setScreen('menu')}>Back to menu</button>
+        </div>
+      );
+    } else if (room.phase === 'lobby') {
+      body = <Lobby remote={remote} toast={toast} onLeave={() => setModal('leave')} onRules={() => setModal('rules')} />;
+    } else {
+      const ctl = remoteController(remote)!;
+      const v = ctl.view;
+      const call = async (ev: string, payload?: unknown) => { const r = await remote.emit(ev, payload); if (!r.ok) toast(r.error ?? 'Error'); };
+      const host = room.you.isHost;
+      const humansConnected = room.seats.filter((s) => s.kind === 'human' && s.connected).length;
+      const votes = room.rematchVotes.filter(Boolean).length;
+      body = (
+        <Table ctl={ctl} sortMode={prefs.sortMode} onSortMode={(sortMode) => setPrefs({ sortMode })} toast={toast} isHost={host}
+          onReplaceWithAI={(seat) => call('game:replaceWithAI', { seat })}
+          topBar={
+            <div className="topbar">
+              <button className="btn ghost tiny" onClick={() => setModal('leave')}>Leave</button>
+              <span className="tb-title">
+                <span className={`conn ${remote.connected ? 'on' : 'off'}`} /> Room {room.code} · Hand {v.handNumber} · to {v.settings.endScore}
+              </span>
+              <span className="row-gap">
+                {prefs.showChat && <button className="btn ghost tiny" onClick={() => { setChatOpen(true); setUnread(0); }}>Chat{unread > 0 && <span className="badge">{unread}</span>}</button>}
+                <button className="btn ghost tiny" onClick={() => setModal('invite')}>Invite</button>
+                <button className="btn ghost tiny" onClick={() => setModal('rules')}>Rules</button>
+                <button className="btn ghost tiny" onClick={() => setModal('settings')}>⚙︎</button>
+              </span>
+            </div>
+          }
+          side={<>
+            {!remote.connected && <div className="banner warn floating">Connection lost - reconnecting… your seat and cards are safe.</div>}
+            {prefs.showChat && <ReactionBubbles messages={remote.chat} mutedSeats={mutedSeats} enabled={prefs.showChat} />}
+            <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} messages={remote.chat} enabled={room.settings.chatEnabled}
+              mutedSeats={mutedSeats} onSend={(kind, text) => call('chat:send', { kind, text })}
+              onToggleMute={(seat) => {
+                const pid = room.seats[seat]?.playerId;
+                if (!pid || seat === room.you.seat) return;
+                const muted = prefs.mutedPlayers.includes(pid);
+                setPrefs({ mutedPlayers: muted ? prefs.mutedPlayers.filter((x) => x !== pid) : [...prefs.mutedPlayers, pid] });
+                toast(muted ? `Unmuted ${room.seats[seat].name}` : `Muted ${room.seats[seat].name}`);
+              }} />
+          </>}
+          overlay={<>
+            {room.phase === 'handOver' && v.handResult && (
+              <HandSummary view={v} seats={ctl.seats} mySeat={ctl.mySeat} readyNext={room.readyNext} onContinue={() => call('game:readyNext')}
+                waitingNote={room.readyNext[ctl.mySeat] ? 'Waiting for everyone to review the results.' : undefined} />
+            )}
+            {room.phase === 'gameOver' && v.gameResult && (
+              <GameOver view={v} seats={ctl.seats} mySeat={ctl.mySeat} actions={<>
+                <button className="btn ghost" onClick={() => setModal('leave')}>Leave room</button>
+                {host && <button className="btn" onClick={() => call('game:toLobby')}>Return to Lobby</button>}
+                <button className={`btn ${room.rematchVotes[ctl.mySeat] ? '' : 'primary'}`} onClick={() => call('game:rematchVote', { vote: !room.rematchVotes[ctl.mySeat] })}>
+                  {room.rematchVotes[ctl.mySeat] ? `Voted rematch (${votes}/${humansConnected})` : `Vote rematch (${votes}/${humansConnected})`}
+                </button>
+                {host && <button className="btn gold" onClick={() => call('game:rematch')}>Start rematch now</button>}
+              </>} />
+            )}
+          </>} />
+      );
+    }
+  } else {
+    body = <div className="screen center-screen"><button className="btn" onClick={() => setScreen('menu')}>Back to menu</button></div>;
+  }
+
+  return (
+    <div className="app">
+      {body}
+      {modals}
+      {toastMsg && <div key={toastMsg.id} className="toast" role="alert">{toastMsg.text}</div>}
+    </div>
+  );
+}

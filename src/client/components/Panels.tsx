@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState } from 'react';
+import { QUICK_MESSAGES, REACTIONS, type ChatMessage } from '../../shared/protocol';
+import type { GameSettings } from '../../shared/types';
+import type { Prefs, Stats } from '../lib/storage';
+
+export function RuleSettings({ value, onChange, disabled, multiplayer }: {
+  value: GameSettings; onChange?: (s: Partial<GameSettings>) => void; disabled?: boolean; multiplayer?: boolean;
+}) {
+  const set = (p: Partial<GameSettings>) => onChange?.(p);
+  const Toggle = ({ k, label, help }: { k: 'maxFourMatching' | 'allowAddAfterCollect' | 'allowNewMysterySameTurn' | 'chatEnabled'; label: string; help?: string }) => (
+    <label className="setting toggle">
+      <span><b>{label}</b>{help && <small>{help}</small>}</span>
+      <input type="checkbox" checked={value[k]} disabled={disabled} onChange={(e) => set({ [k]: e.target.checked })} />
+      <span className="switch" aria-hidden />
+    </label>
+  );
+  function Choice<K extends 'aiDifficulty' | 'endScore' | 'turnTimer' | 'graceSeconds'>({ k, label, options }: { k: K; label: string; options: [GameSettings[K], string][] }) {
+    return (
+      <div className="setting">
+        <span><b>{label}</b></span>
+        <div className="seg">
+          {options.map(([v, l]) => (
+            <button key={String(v)} type="button" className={value[k] === v ? 'on' : ''} disabled={disabled} onClick={() => set({ [k]: v } as Partial<GameSettings>)}>{l}</button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="settings-list">
+      <Toggle k="maxFourMatching" label="Max four matching cards" help="A single play can't push a run past four" />
+      <Toggle k="allowAddAfterCollect" label="Add matching cards after collecting" />
+      <Toggle k="allowNewMysterySameTurn" label="Play newly uncovered Mystery Card same turn" />
+      <Choice k="aiDifficulty" label="AI difficulty" options={[['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']]} />
+      <Choice k="endScore" label="Game ends at" options={[[100, '100'], [200, '200'], [300, '300'], [500, '500']]} />
+      {multiplayer && (
+        <>
+          <Choice k="turnTimer" label="Turn timer" options={[[0, 'Off'], [30, '30s'], [60, '60s'], [120, '120s']]} />
+          <Choice k="graceSeconds" label="Reconnect grace" options={[[30, '30s'], [60, '1m'], [120, '2m'], [300, '5m']]} />
+          <Toggle k="chatEnabled" label="Multiplayer chat" />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function PersonalSettings({ prefs, onChange }: { prefs: Prefs; onChange: (p: Partial<Prefs>) => void }) {
+  return (
+    <div className="settings-list">
+      <label className="setting toggle">
+        <span><b>Sound effects</b></span>
+        <input type="checkbox" checked={prefs.sound} onChange={(e) => onChange({ sound: e.target.checked })} />
+        <span className="switch" aria-hidden />
+      </label>
+      <div className="setting">
+        <span><b>Animation speed</b></span>
+        <div className="seg">
+          {(['off', 'fast', 'normal', 'slow'] as const).map((s) => (
+            <button key={s} type="button" className={prefs.animSpeed === s ? 'on' : ''} onClick={() => onChange({ animSpeed: s })}>{s[0].toUpperCase() + s.slice(1)}</button>
+          ))}
+        </div>
+      </div>
+      <label className="setting toggle">
+        <span><b>Show chat</b><small>Hide all chat & reactions in multiplayer</small></span>
+        <input type="checkbox" checked={prefs.showChat} onChange={(e) => onChange({ showChat: e.target.checked })} />
+        <span className="switch" aria-hidden />
+      </label>
+    </div>
+  );
+}
+
+export function StatsView({ stats, onReset }: { stats: Stats; onReset: () => void }) {
+  const pct = stats.gamesPlayed ? Math.round((stats.gamesWon / stats.gamesPlayed) * 100) : 0;
+  const avg = stats.handsPlayed ? (stats.totalPenalty / stats.handsPlayed).toFixed(1) : '–';
+  const rows: [string, string | number][] = [
+    ['Games played', stats.gamesPlayed], ['Games won', stats.gamesWon], ['Win percentage', `${pct}%`],
+    ['Multiplayer games', stats.mpGamesPlayed], ['Multiplayer wins', stats.mpGamesWon], ['Hands won', `${stats.handsWon} / ${stats.handsPlayed}`],
+    ['Total Swoops', stats.totalSwoops], ['Four-card Swoops', stats.fourSwoops], ['10 / Joker Swoops', stats.specialSwoops],
+    ['Piles collected', stats.pileCollections], ['Largest pile collected', stats.largestPile], ['Avg penalty / hand', avg],
+    ['Lowest final score', stats.lowestFinal ?? '–']
+  ];
+  return (
+    <div>
+      <div className="stat-grid">
+        {rows.map(([k, v]) => <div key={k} className="stat"><span className="stat-v">{v}</span><span className="stat-k">{k}</span></div>)}
+      </div>
+      <div className="row-end"><ConfirmButton label="Reset statistics" confirmLabel="Tap again to reset" onConfirm={onReset} small /></div>
+    </div>
+  );
+}
+
+export function ChatPanel({ messages, onSend, open, onClose, mutedSeats, onToggleMute, enabled }: {
+  messages: ChatMessage[]; onSend: (kind: 'text' | 'quick' | 'reaction', text: string) => void; open: boolean; onClose: () => void;
+  mutedSeats: number[]; onToggleMute: (seat: number) => void; enabled: boolean;
+}) {
+  const [text, setText] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const visible = messages.filter((m) => m.kind === 'system' || !mutedSeats.includes(m.seat));
+  useEffect(() => { listRef.current?.scrollTo(0, listRef.current.scrollHeight); }, [visible.length, open]);
+  if (!open) return null;
+  return (
+    <div className="chat-drawer" onClick={onClose}>
+      <div className="chat-panel" onClick={(e) => e.stopPropagation()}>
+        <div className="row-between"><h3>Table chat</h3><button className="btn tiny" onClick={onClose}>Close</button></div>
+        <div className="chat-list" ref={listRef}>
+          {visible.map((m) => (
+            <div key={m.id} className={`chat-msg k-${m.kind}`}>
+              {m.kind !== 'system' && (
+                <button className="chat-name" title="Mute / unmute this player" onClick={() => onToggleMute(m.seat)}>{m.name}</button>
+              )}
+              <span className={m.kind === 'reaction' ? 'big-emoji' : ''}>{m.text}</span>
+            </div>
+          ))}
+          {!visible.length && <p className="muted">No messages yet. Say hi!</p>}
+        </div>
+        {enabled ? (
+          <>
+            <div className="quick-row">
+              {REACTIONS.map((r) => <button key={r} className="emoji-btn" onClick={() => onSend('reaction', r)}>{r}</button>)}
+            </div>
+            <div className="quick-row">
+              {QUICK_MESSAGES.map((q) => <button key={q} className="chip" onClick={() => onSend('quick', q)}>{q}</button>)}
+            </div>
+            <form className="chat-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend('text', text); setText(''); } }}>
+              <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder="Message…" aria-label="Chat message" />
+              <button className="btn primary" type="submit">Send</button>
+            </form>
+            <p className="muted tiny-text">Tap a name to mute that player for you.</p>
+          </>
+        ) : <p className="muted">Chat is turned off for this room.</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Small floating reaction bubbles shown over the table (non-blocking). */
+export function ReactionBubbles({ messages, mutedSeats, enabled }: { messages: ChatMessage[]; mutedSeats: number[]; enabled: boolean }) {
+  const [shown, setShown] = useState<ChatMessage[]>([]);
+  const seen = useRef(new Set<string>(messages.map((m) => m.id)));
+  useEffect(() => {
+    if (!enabled) return;
+    const fresh = messages.filter((m) => !seen.current.has(m.id) && (m.kind === 'reaction' || m.kind === 'quick') && !mutedSeats.includes(m.seat));
+    messages.forEach((m) => seen.current.add(m.id));
+    if (!fresh.length) return;
+    setShown((s) => [...s, ...fresh].slice(-4));
+    const ids = fresh.map((f) => f.id);
+    setTimeout(() => setShown((s) => s.filter((x) => !ids.includes(x.id))), 3200);
+  }, [messages, enabled, mutedSeats]);
+  return (
+    <div className="bubbles" aria-live="polite">
+      {shown.map((m) => <div key={m.id} className={`bubble ${m.kind}`}><b>{m.name}</b> {m.text}</div>)}
+    </div>
+  );
+}
+
+/** Two-tap confirmation (works inside sandboxed frames where window.confirm is blocked). */
+export function ConfirmButton({ label, confirmLabel, onConfirm, small }: { label: string; confirmLabel: string; onConfirm: () => void; small?: boolean }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(t); }, [armed]);
+  return (
+    <button className={`btn ${small ? 'tiny' : 'big'} ${armed ? 'danger' : 'ghost danger'}`} onClick={() => (armed ? onConfirm() : setArmed(true))}>
+      {armed ? confirmLabel : label}
+    </button>
+  );
+}
