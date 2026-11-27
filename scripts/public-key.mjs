@@ -25,7 +25,7 @@ try {
 for (const args of [['--project-ref', ref], [`--remote=${ref}`]]) {
   if (key) break;
   try {
-    const out = execFileSync('supabase', ['projects', 'api-keys', ...args, '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+    const out = execFileSync('npx', ['supabase', 'projects', 'api-keys', ...args, '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
     try { const list = JSON.parse(out); key = choose(Array.isArray(list) ? list : list.keys ?? []); }
     catch { key = out.match(/sb_publishable_[A-Za-z0-9_-]+/)?.[0] ?? ''; }
   } catch { /* try the next form */ }

@@ -50,14 +50,14 @@ jobs:
       - name: Test
         run: npm test
 
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
+      # Installed from npm (no GitHub API lookups, which can hit rate limits).
+      - name: Install the Supabase CLI
+        run: npm install --no-save --no-audit --no-fund supabase
 
       - name: Deploy the game server (Supabase Edge Function)
         run: |
           npm run build:function
-          supabase functions deploy swoop --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
+          npx supabase functions deploy swoop --remote="$SUPABASE_PROJECT_REF" --no-verify-jwt --yes
 
       - name: Look up the public API key
         id: key
