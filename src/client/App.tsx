@@ -9,11 +9,12 @@ import {
 } from './lib/storage';
 import { HostJoin, Menu, SoloSetup } from './screens/Menu';
 import { InviteBox, Lobby } from './screens/Lobby';
+import { Tutorial } from './screens/Tutorial';
 
 declare const __STATIC__: boolean;
 
-type Screen = 'menu' | 'solo-setup' | 'solo' | 'host' | 'join' | 'mp';
-type ModalKind = 'rules' | 'settings' | 'stats' | 'pause' | 'leave' | 'invite' | null;
+type Screen = 'menu' | 'solo-setup' | 'solo' | 'host' | 'join' | 'mp' | 'tutorial';
+type ModalKind = 'rules' | 'settings' | 'stats' | 'pause' | 'leave' | 'invite' | 'tutorialOffer' | null;
 
 export default function App() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
@@ -99,6 +100,14 @@ export default function App() {
     setSoloSave(s);
     setScreen('solo');
   };
+  // Where the tutorial's final "play" button leads: straight into a solo game, or the solo setup screen.
+  const [tutorialThen, setTutorialThen] = useState<'deal' | 'setup'>('setup');
+  const openTutorial = (then: 'deal' | 'setup') => { setTutorialThen(then); setModal(null); setScreen('tutorial'); };
+  // The first time someone deals a solo game, offer the tutorial (once).
+  const dealSolo = () => {
+    if (!prefs.tutorialOffered) { setPrefs({ tutorialOffered: true }); setModal('tutorialOffer'); return; }
+    startSolo();
+  };
 
   const resume = async () => {
     if (initialSession || loadSession()) {
@@ -118,7 +127,19 @@ export default function App() {
   let body: React.ReactNode = null;
   const modals = (
     <>
-      {modal === 'rules' && <Modal title="How to play" onClose={() => setModal(null)} wide><RulesContent />{remote.room && screen === 'mp' && <><h4>This room's rules</h4><RuleSettings value={remote.room.settings} multiplayer disabled /></>}</Modal>}
+      {modal === 'tutorialOffer' && (
+        <Modal title="New to Swoop?" onClose={() => setModal(null)}>
+          <p className="offer-text">Want a quick walkthrough first? The tutorial teaches every rule in a few minutes, using practice hands on the real table.</p>
+          <div className="stack">
+            <button className="btn primary big" onClick={() => openTutorial('deal')}>Show me how to play</button>
+            <button className="btn big" onClick={() => { setModal(null); startSolo(); }}>Skip, deal the cards</button>
+          </div>
+          <p className="muted tiny-text">You can open the tutorial any time from the main menu.</p>
+        </Modal>
+      )}
+      {modal === 'rules' && <Modal title="How to play" onClose={() => setModal(null)} wide>
+        {screen !== 'mp' && screen !== 'solo' && <button className="btn gold full" onClick={() => openTutorial('setup')}>Try the interactive tutorial</button>}
+        <RulesContent />{remote.room && screen === 'mp' && <><h4>This room's rules</h4><RuleSettings value={remote.room.settings} multiplayer disabled /></>}</Modal>}
       {modal === 'settings' && (
         <Modal title="Settings" onClose={() => setModal(null)}>
           <PersonalSettings prefs={prefs} onChange={setPrefs} />
@@ -139,14 +160,19 @@ export default function App() {
   if (screen === 'menu') {
     body = <Menu canResumeSolo={!!loadSolo()} canResumeMp={!!loadSession() && !__STATIC__} onSolo={() => setScreen('solo-setup')}
       onHost={() => { setMpEnabled(true); setScreen('host'); }} onJoin={() => { setMpEnabled(true); setScreen('join'); }}
-      onResume={resume} onRules={() => setModal('rules')} onSettings={() => setModal('settings')} onStats={() => setModal('stats')} />;
+      onResume={resume} onRules={() => setModal('rules')} onTutorial={() => openTutorial('setup')} onSettings={() => setModal('settings')} onStats={() => setModal('stats')} />;
   } else if (screen === 'solo-setup') {
     body = <SoloSetup settings={prefs.soloSettings} name={prefs.name} avatar={prefs.avatar} onName={(name) => setPrefs({ name })}
       onAvatar={(avatar) => setPrefs({ avatar })} onSettings={(s) => setPrefs({ soloSettings: { ...prefs.soloSettings, ...s } })}
-      onStart={startSolo} onBack={() => setScreen('menu')} />;
+      onStart={dealSolo} onBack={() => setScreen('menu')} />;
   } else if (screen === 'host' || screen === 'join') {
     body = <HostJoin mode={screen} name={prefs.name} avatar={prefs.avatar} initialCode={roomParam} onName={(name) => setPrefs({ name })}
       onAvatar={(avatar) => setPrefs({ avatar })} onSubmit={hostOrJoin} onBack={() => setScreen('menu')} busy={busy} connected={remote.connected} />;
+  } else if (screen === 'tutorial') {
+    body = <Tutorial name={prefs.name.trim()} avatar={prefs.avatar} sortMode={prefs.sortMode} onSortMode={(sortMode) => setPrefs({ sortMode })} toast={toast}
+      finishLabel={tutorialThen === 'deal' ? 'Deal the cards' : 'Play a solo game'}
+      onFinish={() => { setPrefs({ tutorialOffered: true }); if (tutorialThen === 'deal') startSolo(); else setScreen('solo-setup'); }}
+      onExit={() => setScreen('menu')} />;
   } else if (screen === 'solo' && solo.controller) {
     const ctl = solo.controller;
     const v = ctl.view;

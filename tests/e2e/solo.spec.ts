@@ -4,7 +4,8 @@ import { uiMove } from './helpers';
 test('solo: play a full hand through the UI, see the scoring summary, pause and resume', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(() => localStorage.setItem('swoop.prefs', JSON.stringify({ animSpeed: 'off', sound: false })));
+  // tutorialOffered: this test is about solo play; the tutorial has its own test.
+  await page.addInitScript(() => localStorage.setItem('swoop.prefs', JSON.stringify({ animSpeed: 'off', sound: false, tutorialOffered: true })));
   await page.goto('/');
   await page.getByRole('button', { name: 'Play Solo' }).click();
   await page.getByPlaceholder('Your name').fill('Tester');

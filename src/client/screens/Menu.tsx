@@ -5,9 +5,9 @@ import { RuleSettings } from '../components/Panels';
 
 declare const __STATIC__: boolean;
 
-export function Menu({ canResumeSolo, canResumeMp, onSolo, onHost, onJoin, onResume, onRules, onSettings, onStats }: {
+export function Menu({ canResumeSolo, canResumeMp, onSolo, onHost, onJoin, onResume, onRules, onTutorial, onSettings, onStats }: {
   canResumeSolo: boolean; canResumeMp: boolean; onSolo: () => void; onHost: () => void; onJoin: () => void;
-  onResume: () => void; onRules: () => void; onSettings: () => void; onStats: () => void;
+  onResume: () => void; onRules: () => void; onTutorial: () => void; onSettings: () => void; onStats: () => void;
 }) {
   return (
     <div className="screen menu">
@@ -29,6 +29,7 @@ export function Menu({ canResumeSolo, canResumeMp, onSolo, onHost, onJoin, onRes
             <button className="btn big" onClick={onJoin}>Join Multiplayer Game</button>
           </>
         )}
+        <button className="btn ghost big" onClick={onTutorial}>Tutorial: Learn to Play</button>
         <div className="menu-row">
           <button className="btn ghost" onClick={onRules}>How to Play</button>
           <button className="btn ghost" onClick={onSettings}>Settings</button>

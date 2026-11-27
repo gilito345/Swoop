@@ -24,10 +24,12 @@ export interface Prefs {
   mutedPlayers: string[];
   soloSettings: GameSettings;
   sortMode: 'rank' | 'points' | 'none';
+  /** The tutorial has been offered before the first solo game (offered only once). */
+  tutorialOffered: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
   name: '', avatar: '🦊', sound: true, animSpeed: 'normal', showChat: true, mutedPlayers: [],
-  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank'
+  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false
 };
 export const loadPrefs = () => {
   const p = read<Prefs>('swoop.prefs', DEFAULT_PREFS);

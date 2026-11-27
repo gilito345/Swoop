@@ -369,3 +369,28 @@ small, .muted { color: var(--muted); }
   .topbar { padding: 2px 8px; }
 }
 @media (prefers-reduced-motion: reduce) { :root { --spd: .15; } }
+
+/* ---------------------------------------------------------------- tutorial */
+/* Slim coach bar floating over the top of the table (where the opposite player sits). */
+.coach { position: fixed; z-index: 30; top: calc(env(safe-area-inset-top) + 50px); left: 50%; transform: translateX(-50%); width: min(calc(100vw - 16px), 640px);
+  padding: 8px 10px; border-radius: 14px; background: rgba(8, 26, 19, .95); border: 1px solid var(--gold); box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  max-height: 32vh; max-height: 32dvh; overflow-y: auto; font-size: .86rem; line-height: 1.35; }
+.coach p { margin: 0 0 4px; }
+.coach-head { display: flex; align-items: center; gap: 8px; }
+.coach-head .btn.tiny { min-height: 30px; padding: 2px 10px; }
+.coach-step { font-size: .7rem; font-weight: 800; color: #2a1e05; background: var(--gold); border-radius: 99px; padding: 1px 8px; flex-shrink: 0; }
+.coach-title { color: var(--gold-soft); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coach-task, .coach-feedback { margin-top: 6px; padding: 6px 9px; border-radius: 10px; }
+.coach-task { background: rgba(216,180,90,.16); border-left: 3px solid var(--gold); }
+.coach-feedback.good { background: rgba(73,209,125,.16); border-left: 3px solid var(--valid); }
+.coach-feedback.retry { background: rgba(240,165,58,.16); border-left: 3px solid var(--collect); }
+.coach-task p:last-child, .coach-feedback p:last-child { margin-bottom: 0; }
+.coach-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.coach-actions .btn.tiny { min-height: 34px; padding: 4px 12px; }
+.coach-actions .spacer { flex: 1; }
+.coach-intro { line-height: 1.5; }
+.coach-intro p { margin: 0 0 10px; }
+.tutorial-done ul { padding-left: 1.2em; line-height: 1.5; }
+.tutorial-done li { margin-bottom: 4px; }
+.offer-text { line-height: 1.5; }
+.coach-good-line { color: var(--valid); font-weight: 600; }

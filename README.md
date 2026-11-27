@@ -3,6 +3,7 @@
 A complete, deployable web version of **Swoop**: play solo against strategic AI opponents, or host a private room and play in real time with friends on their own phones, tablets or computers. No download or account needed.
 
 - **Solo:** you against 3 AI opponents (Easy / Medium / Hard). The game saves automatically, so you can pause and pick it up later.
+- **Tutorial:** nine short interactive lessons on the real table with prepared deals, from the main menu. It's also offered the first time someone deals a solo game.
 - **Online:** 2–4 humans in a private room. AI fills any empty seats. Friends join with a link, a six-character code or a QR code.
 - **Authoritative server:** the game server (a Supabase Edge Function) does all shuffling, move checking and scoring. Each browser only ever receives its own hand and public cards. Nobody can see hidden cards, not even the host or the AI.
 - **Mobile-first:** works in portrait and landscape and respects screen notches. Cards are large enough to tap, and a big hand scrolls sideways. You can add it to your home screen as an app (PWA), but you don't have to install anything.
@@ -25,15 +26,16 @@ Open http://localhost:5173. Online play talks to the game server on Supabase: co
 ## Tests
 
 ```bash
-npm test                         # Vitest: 37 rule/AI tests + 17 multiplayer tests
+npm test                         # Vitest: 37 rule/AI tests, 18 tutorial tests, 17 multiplayer tests
 npx playwright install chromium  # once
-npm run test:e2e                 # Playwright: a solo hand through the UI at phone sizes
+npm run test:e2e                 # Playwright: a solo hand and the whole tutorial through the UI at phone sizes
 ```
 
 What the tests cover:
 
 - **Rules:** deck composition and the deal (19 cards each, 32 undealt). Swoops from four of a kind built up across several turns, four played by one player, a Swoop on an empty pile, and back-to-back Swoops. Collecting a pile that contains matching cards and then Swooping. Mystery Cards that reveal higher than the pile, that trigger a Swoop, and that are played at the start of a turn only. Winning with a Mystery Card and winning with a 10 or Joker. Several players passing the end score at once. Tied final scores. All 8 combinations of the optional rules, played as complete AI-vs-AI games, with a check after every move that all 108 cards are accounted for.
 - **Multiplayer:** the game server's request handler, run against an in-memory store with a controllable clock, with several simulated phones. Checks that no hidden cards or token hashes leak. Moves that are out of turn, duplicated, stale, use someone else's cards or are malformed are rejected. When moves arrive at the same moment, only one is accepted. Four humans stay in sync through a whole hand. A mixed human/AI game runs through to a rematch in the same room. AI moves wait for their pacing delay and run when a phone ticks. Also tested: refreshing and rejoining, a player going quiet (marked disconnected, then AI cover after the grace period, then the host replaces them with AI, then they take the seat back), host transfer on leaving and after the grace period, the turn timer, versioning and change signals, and chat moderation, muting and rate limits.
+- **Tutorial:** every lesson's prepared deal is checked against the real rules engine. Each "Show me" move must be legal and complete its step, and the common wrong moves must be caught with an explanation.
 - **After deploying:** `node scripts/smoke.mjs <supabase-url> <publishable-key> [site-url]` checks the live deployment end to end, including Realtime and that room data isn't readable with the public key. The deploy workflow runs it automatically.
 
 ## Hosting
@@ -66,8 +68,8 @@ src/
   client/
     App.tsx          Screens and routing (menu, solo, host/join, lobby, table)
     components/      Card, Table (game UI + animations), overlays (summaries, rules), panels (settings, chat, stats)
-    screens/         Menu, setup, host/join, lobby (invite link, QR code)
-    lib/             Solo and online game controllers, Supabase connection, local storage, sound effects
+    screens/         Menu, setup, host/join, lobby (invite link, QR code), tutorial
+    lib/             Solo and online game controllers, tutorial lessons, Supabase connection, local storage, sound effects
     styles.css       Felt-table theme, responsive layout, animations
 supabase/
   functions/swoop/   Edge Function: Postgres storage, row locking, Realtime signal (bundles src/shared)
