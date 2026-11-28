@@ -105,9 +105,10 @@ export const LESSONS: Lesson[] = [
   {
     id: 'sets',
     title: 'Play a set',
-    intro: 'You can play **several cards of the same rank** at once, from your hand and your face-up table cards together. Getting rid of more cards per turn is how you win.',
+    intro: 'You can play **several cards of the same rank** at once, from your hand and your face-up table cards together. Getting rid of more cards per turn is how you win.\n\n' +
+      'Tapping a card picks **all** your cards of that rank. Tap one again to leave it out.',
     steps: [{
-      task: 'Tap **both 5s** (one is on your table), then tap **Play 2**.',
+      task: 'Tap a **5**. Both your 5s are picked (one is on your table). Then tap **Play 2**.',
       check: (b, a, act) => (act.type === 'play' && act.cardIds.length >= 2 && !happened(a, 'collect') ? pass : no(b.pile.length && happened(a, 'collect') ? 'That one was higher than the 8. Pick both 5s.' : 'That works, but this lesson is about sets - select both 5s before tapping Play.')),
       solve: (s) => ({ type: 'play', cardIds: idsOf(s, '5', 2) }),
       done: 'Two cards gone in one turn!'

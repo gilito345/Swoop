@@ -118,11 +118,34 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
     sfx.select();
     setMystery(null);
     setSelected((sel) => {
+      // Tapping a selected card leaves just that one out.
       if (sel.includes(c.id)) return sel.filter((x) => x !== c.id);
       const cur = allMine.find((x) => x.id === sel[0]);
-      if (cur && cur.rank !== c.rank) return [c.id];
-      return [...sel, c.id];
+      // Already picking this rank (after leaving some out): add just this card back.
+      if (cur && cur.rank === c.rank) return [...sel, c.id];
+      // Otherwise pick every card of this rank at once.
+      return autoSelect(c);
     });
+  }
+
+  /**
+   * All cards of the tapped card's rank, face-up table cards first (playing them uncovers Mystery Cards).
+   * With "max four matching" on, only as many as can legally go down: 4, minus any matching run already
+   * on top of the Pile. 10s and Jokers are picked one at a time, since one is enough to Swoop.
+   */
+  function autoSelect(c: CardT): string[] {
+    const k = addPhase ? 'normal' : classifyForView(view, c.rank);
+    if (k === 'swoopCard') return [c.id];
+    const top = view.pile[view.pile.length - 1];
+    const onPile = addPhase || (k === 'normal' && top?.rank === c.rank) ? view.run : 0;
+    const cap = view.settings.maxFourMatching ? Math.max(1, 4 - onPile) : Infinity;
+    const faceUpIds = new Set(faceUps.map((f) => f.card.id));
+    const same = allMine
+      .filter((x) => x.rank === c.rank && x.id !== c.id)
+      .sort((a, b) => Number(faceUpIds.has(b.id)) - Number(faceUpIds.has(a.id)));
+    // Table cards come first even if a hand card was tapped; then the tapped card, then the rest of the hand.
+    const ordered = faceUpIds.has(c.id) ? [c, ...same] : [...same.filter((x) => faceUpIds.has(x.id)), c, ...same.filter((x) => !faceUpIds.has(x.id))];
+    return ordered.slice(0, cap).map((x) => x.id);
   }
 
   function tapMystery(slot: number) {
@@ -326,7 +349,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
           <button className="btn ghost" onClick={() => setShowLog((s) => !s)}>Log</button>
         </div>
         {myTurn && !selCards.length && mystery == null && !addPhase && (
-          <div className="hint">Tap cards of one rank to play. <span className="lg-valid">Green</span> = play · <span className="lg-collect">Amber</span> = collect pile · <span className="lg-swoop">Gold</span> = Swoop</div>
+          <div className="hint">Tap a card to pick all of that rank (tap one again to leave it out). <span className="lg-valid">Green</span> = play · <span className="lg-collect">Amber</span> = collect pile · <span className="lg-swoop">Gold</span> = Swoop</div>
         )}
       </div>
 
