@@ -81,7 +81,7 @@ export const LESSONS: Lesson[] = [
     id: 'welcome',
     title: 'Welcome to Swoop',
     intro:
-      '**The goal:** get rid of all your cards while picking up as few points as possible.\n\n' +
+      '**The goal:** be the first to get rid of all your cards. When someone runs out, everyone else gets **points** for the cards they\'re still holding, so points are bad. Over several hands, the **lowest total wins**. (Lesson 9 shows how cards are scored.)\n\n' +
       'At the bottom is **your hand**. Just above it are your **4 table cards**: each face-up card sits on a face-down **Mystery Card**. ' +
       'Your three opponents are around the table, and the **Pile** is in the middle.\n\n' +
       'Players take turns placing cards on the Pile. Play goes to the left.',
