@@ -14,13 +14,14 @@ function write(key: string, v: unknown) {
   try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage full / private mode */ }
 }
 
-export type FeltColor = 'classic' | 'soft' | 'blue' | 'slate' | 'wine';
+export type FeltColor = 'classic' | 'soft' | 'blue' | 'slate' | 'wine' | 'midnight';
 export const FELTS: { id: FeltColor; name: string; swatch: string; theme: string }[] = [
   { id: 'classic', name: 'Classic', swatch: '#0f4d33', theme: '#0a3824' },
   { id: 'soft', name: 'Sage', swatch: '#2a4436', theme: '#21362b' },
   { id: 'blue', name: 'Navy', swatch: '#1a3a59', theme: '#132c45' },
   { id: 'slate', name: 'Slate', swatch: '#30353c', theme: '#25292f' },
-  { id: 'wine', name: 'Wine', swatch: '#4a1f2a', theme: '#391820' }
+  { id: 'wine', name: 'Wine', swatch: '#4a1f2a', theme: '#391820' },
+  { id: 'midnight', name: 'Midnight', swatch: '#15171a', theme: '#0e1012' }
 ];
 export type AnimSpeed = 'off' | 'fast' | 'normal' | 'slow';
 export interface Prefs {
@@ -37,10 +38,12 @@ export interface Prefs {
   /** Colour-blind mode: adds shape cues (dashed / star / double ring) to the colour hints. */
   colorBlind: boolean;
   felt: FeltColor;
+  /** Tone card faces down to a soft grey. 'auto' follows the phone's dark mode. */
+  dimCards: 'off' | 'on' | 'auto';
 }
 export const DEFAULT_PREFS: Prefs = {
   name: '', avatar: '🦊', sound: true, animSpeed: 'normal', showChat: true, mutedPlayers: [],
-  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false, felt: 'classic'
+  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false, felt: 'classic', dimCards: 'off'
 };
 export const loadPrefs = () => {
   const p = read<Prefs>('swoop.prefs', DEFAULT_PREFS);

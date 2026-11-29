@@ -87,6 +87,14 @@ export function PersonalSettings({ prefs, onChange }: { prefs: Prefs; onChange: 
           ))}
         </div>
       </div>
+      <div className="setting">
+        <span><b>Dim cards</b><small>Softer grey card faces for dark rooms. "Match phone" follows your phone's dark mode.</small></span>
+        <div className="seg">
+          {([['off', 'Off'], ['on', 'On'], ['auto', 'Match phone']] as const).map(([v, label]) => (
+            <button key={v} type="button" className={prefs.dimCards === v ? 'on' : ''} onClick={() => onChange({ dimCards: v })}>{label}</button>
+          ))}
+        </div>
+      </div>
       <label className="setting toggle">
         <span><b>Colour-blind mode</b><small>Adds shapes to the card hints: solid ring = play, dashed outline = collect pile, ★ badge = Swoop</small></span>
         <input type="checkbox" checked={prefs.colorBlind} onChange={(e) => onChange({ colorBlind: e.target.checked })} />

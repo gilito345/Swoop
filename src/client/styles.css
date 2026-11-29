@@ -33,6 +33,7 @@
 [data-felt="blue"] { --felt-hi: #22476b; --felt: #1a3a59; --felt-dark: #132c45; --felt-deep: #0b1c2e; --panel: rgba(6, 16, 30, .62); --modal-a: #1a3a59; --modal-b: #10243a; --panel-solid: rgba(9, 20, 34, .95); --panel-solid-2: rgba(9, 20, 34, .88); }
 [data-felt="slate"] { --felt-hi: #3b4149; --felt: #30353c; --felt-dark: #25292f; --felt-deep: #17191d; --panel: rgba(12, 13, 16, .62); --modal-a: #30353c; --modal-b: #202328; --panel-solid: rgba(20, 22, 26, .95); --panel-solid-2: rgba(20, 22, 26, .88); }
 [data-felt="wine"] { --felt-hi: #5a2633; --felt: #4a1f2a; --felt-dark: #391820; --felt-deep: #240e14; --panel: rgba(26, 8, 12, .62); --modal-a: #4a1f2a; --modal-b: #30131b; --panel-solid: rgba(32, 12, 17, .95); --panel-solid-2: rgba(32, 12, 17, .88); }
+[data-felt="midnight"] { --felt-hi: #1c1f23; --felt: #15171a; --felt-dark: #0e1012; --felt-deep: #08090a; --panel: rgba(4, 5, 6, .62); --modal-a: #1a1c20; --modal-b: #0f1113; --panel-solid: rgba(14, 15, 17, .95); --panel-solid-2: rgba(14, 15, 17, .88); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; margin: 0; }
 html, body { overflow: hidden; overscroll-behavior: none; } /* the page never scrolls or bounces; .app scrolls only when needed */
@@ -440,3 +441,11 @@ small, .muted { color: var(--muted); }
 .felt-pick .sw { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255,255,255,.18); }
 .felt-pick button.on { color: var(--gold-soft); }
 .felt-pick button.on .sw { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(216,180,90,.35); }
+
+/* ---------- dim cards (Settings → Dim cards) ---------- */
+[data-dim] { --valid: #3cae68; --collect: #e66f55; --red: #a3222a; }
+[data-dim] .card:not(.joker):not(.card-back) { background: linear-gradient(160deg, #d3ccbc 0%, #c6beac 55%, #b8b09d 100%); }
+[data-dim] .hc:not(.c3) { background: #c6beac; }
+[data-dim] .card.tone-swoop { box-shadow: 0 0 0 2px var(--gold), 0 0 8px rgba(216,180,90,.5); }
+[data-dim][data-cb] .card.tone-swoop { box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px #2a1e05, 0 0 0 6px var(--gold); }
+[data-dim] .card.ten { box-shadow: 0 0 0 1px #7a5a12 inset, 0 2px 6px rgba(216,180,90,.3); }
