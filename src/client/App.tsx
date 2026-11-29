@@ -16,7 +16,7 @@ import { DIFFICULTY_NAMES } from './lib/difficulty';
 declare const __STATIC__: boolean;
 
 type Screen = 'menu' | 'solo-setup' | 'solo' | 'host' | 'join' | 'mp' | 'tutorial';
-type ModalKind = 'rules' | 'settings' | 'stats' | 'pause' | 'leave' | 'invite' | 'tutorialOffer' | null;
+type ModalKind = 'rules' | 'settings' | 'stats' | 'pause' | 'gameMenu' | 'leave' | 'invite' | 'tutorialOffer' | null;
 
 export default function App() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
@@ -45,7 +45,11 @@ export default function App() {
 
   // ---------------------------------------------------------------- solo
   const [soloSave, setSoloSave] = useState<SoloSave | null>(() => loadSolo());
-  const soloPaused = screen !== 'solo' || modal === 'pause';
+  // Rules / Settings opened from the pause (or in-game) menu go back to that menu when closed, and keep a solo game paused.
+  const [returnTo, setReturnTo] = useState<'pause' | 'gameMenu' | null>(null);
+  const openFromMenu = (m: ModalKind) => { if (modal === 'pause' || modal === 'gameMenu') setReturnTo(modal); setModal(m); };
+  const closeSub = () => { setModal(returnTo); setReturnTo(null); };
+  const soloPaused = screen !== 'solo' || modal === 'pause' || (returnTo === 'pause' && modal !== null);
   const solo = useSoloGame(screen === 'solo' ? soloSave : null, prefs.animSpeed, soloPaused, prefs.avatar);
 
   // ---------------------------------------------------------------- multiplayer
@@ -143,21 +147,34 @@ export default function App() {
           <p className="muted tiny-text">You can open the tutorial any time from the main menu.</p>
         </Modal>
       )}
-      {modal === 'rules' && <Modal title="How to play" onClose={() => setModal(null)} wide>
+      {modal === 'rules' && <Modal title="How to play" onClose={closeSub} wide>
         {screen !== 'mp' && screen !== 'solo' && <button className="btn gold full" onClick={() => openTutorial('setup')}>Try the interactive tutorial</button>}
         <RulesContent />{remote.room && screen === 'mp' && <><h4>This room's rules</h4><RuleSettings value={remote.room.settings} multiplayer disabled /></>}</Modal>}
       {modal === 'settings' && (
-        <Modal title="Settings" onClose={() => setModal(null)}>
+        <Modal title="Settings" onClose={closeSub}>
           <PersonalSettings prefs={prefs} onChange={setPrefs} />
           <p className="muted tiny-text">These personal preferences only affect your device.</p>
+          {returnTo && <button className="btn full" onClick={closeSub}>← Back</button>}
+        </Modal>
+      )}
+      {modal === 'gameMenu' && (
+        <Modal title="Menu" onClose={() => setModal(null)}>
+          <div className="stack">
+            <button className="btn primary big" onClick={() => setModal(null)}>Back to game</button>
+            <button className="btn big" onClick={() => openFromMenu('settings')}>Settings</button>
+            <button className="btn big" onClick={() => openFromMenu('rules')}>Rules</button>
+            <button className="btn big" onClick={() => openFromMenu('invite')}>Invite</button>
+            <button className="btn big danger" onClick={() => openFromMenu('leave')}>Leave game</button>
+          </div>
+          <p className="muted tiny-text">Online games keep going while this menu is open.</p>
         </Modal>
       )}
       {modal === 'stats' && <Modal title="Statistics" onClose={() => setModal(null)} wide><StatsView stats={loadStats()} onReset={() => { saveStats(EMPTY_STATS); setModal(null); }} /></Modal>}
-      {modal === 'invite' && remote.room && <Modal title="Invite friends" onClose={() => setModal(null)}><InviteBox code={remote.room.code} toast={toast} /><p className="muted">The game has started - only existing players can rejoin this room.</p></Modal>}
+      {modal === 'invite' && remote.room && <Modal title="Invite friends" onClose={closeSub}><InviteBox code={remote.room.code} toast={toast} /><p className="muted">The game has started - only existing players can rejoin this room.</p></Modal>}
       {modal === 'leave' && (
-        <Modal title="Leave the game?" onClose={() => setModal(null)}>
+        <Modal title="Leave the game?" onClose={closeSub}>
           <p>{screen === 'mp' && remote.room?.phase !== 'lobby' ? 'An AI opponent will take over your seat and you will not be able to rejoin.' : 'You will leave this room.'}</p>
-          <div className="row-end"><button className="btn ghost" onClick={() => setModal(null)}>Stay</button><button className="btn danger" onClick={leaveMp}>Leave</button></div>
+          <div className="row-end"><button className="btn ghost" onClick={closeSub}>Stay</button><button className="btn danger" onClick={leaveMp}>Leave</button></div>
         </Modal>
       )}
     </>
@@ -186,12 +203,9 @@ export default function App() {
       <Table ctl={ctl} sortMode={prefs.sortMode} onSortMode={(sortMode) => setPrefs({ sortMode })} toast={toast}
         topBar={
           <div className="topbar">
-            <button className="btn ghost tiny" onClick={() => setModal('pause')} aria-label="Pause">❚❚ Pause</button>
+            <button className="btn ghost tiny tb-side" onClick={() => setModal('rules')}>Rules</button>
             <span className="tb-title">Hand {v.handNumber} · to {v.settings.endScore} · {DIFFICULTY_NAMES[v.settings.aiDifficulty]} AI</span>
-            <span className="row-gap">
-              <button className="btn ghost tiny" onClick={() => setModal('rules')}>Rules</button>
-              <button className="btn ghost tiny" onClick={() => setModal('settings')}>⚙︎</button>
-            </span>
+            <button className="btn ghost tiny tb-side" onClick={() => setModal('pause')} aria-label="Pause">❚❚ Pause</button>
           </div>
         }
         overlay={
@@ -207,8 +221,9 @@ export default function App() {
               <Modal title="Paused" onClose={() => setModal(null)}>
                 <div className="stack">
                   <button className="btn primary big" onClick={() => setModal(null)}>Resume</button>
+                  <button className="btn big" onClick={() => openFromMenu('settings')}>Settings</button>
+                  <button className="btn big" onClick={() => openFromMenu('rules')}>Rules</button>
                   <button className="btn big" onClick={() => { setModal(null); setScreen('menu'); toast('Game saved - resume from the menu'); }}>Save & exit to menu</button>
-                  <button className="btn big" onClick={() => setModal('rules')}>Rules</button>
                   <ConfirmButton label="New game" confirmLabel="Tap again to abandon this game" onConfirm={() => { clearSolo(); setModal(null); startSolo(); }} />
                 </div>
               </Modal>
@@ -240,15 +255,15 @@ export default function App() {
           onReplaceWithAI={(seat) => call('game:replaceWithAI', { seat })}
           topBar={
             <div className="topbar">
-              <button className="btn ghost tiny" onClick={() => setModal('leave')}>Leave</button>
+              <span className="row-gap tb-side">
+                <button className="btn ghost tiny" onClick={() => setModal('rules')}>Rules</button>
+              </span>
               <span className="tb-title">
                 <span className={`conn ${remote.connected ? 'on' : 'off'}`} /> Room {room.code} · Hand {v.handNumber} · to {v.settings.endScore}
               </span>
-              <span className="row-gap">
+              <span className="row-gap tb-side right">
                 {prefs.showChat && <button className="btn ghost tiny" onClick={() => { setChatOpen(true); setUnread(0); }}>Chat{unread > 0 && <span className="badge">{unread}</span>}</button>}
-                <button className="btn ghost tiny" onClick={() => setModal('invite')}>Invite</button>
-                <button className="btn ghost tiny" onClick={() => setModal('rules')}>Rules</button>
-                <button className="btn ghost tiny" onClick={() => setModal('settings')}>⚙︎</button>
+                <button className="btn ghost tiny" onClick={() => setModal('gameMenu')} aria-label="Menu">☰ Menu</button>
               </span>
             </div>
           }

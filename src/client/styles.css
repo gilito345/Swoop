@@ -158,6 +158,9 @@ small, .muted { color: var(--muted); }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; flex-shrink: 0; }
 .tb-title { font-size: .78rem; color: var(--muted); text-align: center; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar .btn.tiny { min-height: 36px; padding: 4px 9px; }
+.topbar .tb-side { flex: 1 1 0; min-width: max-content; }
+.topbar > .btn.tb-side { flex: 0 0 auto; }
+.topbar .tb-side.right { justify-content: flex-end; }
 .conn { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 2px; vertical-align: middle; }
 .conn.on { background: var(--valid); box-shadow: 0 0 6px var(--valid); }
 .conn.off { background: var(--danger); animation: blink 1s infinite; }
