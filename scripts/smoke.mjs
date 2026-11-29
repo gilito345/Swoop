@@ -57,6 +57,7 @@ if (typeof WebSocket === 'undefined') {
   const topic = `realtime:swoop:${code}`;
   const ws = new WebSocket(`${base.replace(/\/$/, '').replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`);
   let joinedChannel = false;
+  let readyCall = null; // the guest's 'ready' request; start the game only after it has completed
   const signal = new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('no realtime signal within 20 seconds')), 20000);
     ws.onmessage = async (e) => {
@@ -66,7 +67,8 @@ if (typeof WebSocket === 'undefined') {
       if (m.event === 'phx_reply' && m.payload?.status === 'error') { clearTimeout(t); reject(new Error(`channel join refused: ${JSON.stringify(m.payload)}`)); }
       if (m.event === 'phx_reply' && m.payload?.status === 'ok' && !joinedChannel) {
         joinedChannel = true;
-        const r = await call({ op: 'lobby:ready', ...guest, payload: { ready: true } });
+        readyCall = call({ op: 'lobby:ready', ...guest, payload: { ready: true } });
+        const r = await readyCall;
         if (!r.ok) { clearTimeout(t); reject(new Error('ready failed')); }
       }
       if (m.event === 'broadcast' && m.payload?.event === 'v') { clearTimeout(t); resolve(m.payload.payload); }
@@ -77,7 +79,11 @@ if (typeof WebSocket === 'undefined') {
     topic, event: 'phx_join', ref: '1', join_ref: '1',
     payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false }, ...(key.startsWith('eyJ') ? { access_token: key } : {}) }
   }));
-  await signal.then((p) => step(`realtime change signal received (version ${p?.v})`), async (e) => {
+  await signal.then(async (p) => {
+    step(`realtime change signal received (version ${p?.v})`);
+    // Signals are sent after replying, so this one may be from the join; make sure 'ready' went through.
+    if (!(await readyCall)?.ok) fail('ready');
+  }, async (e) => {
     console.error(`     channel joined: ${joinedChannel}`);
     const d = await call({ op: 'debug:realtime', code }).catch((x) => ({ error: x.message }));
     console.error(`     server-side signal test: ${JSON.stringify(d)}`);
