@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type React from 'react';
+import type { ReactNode } from 'react';
 import { AVATARS } from '../../shared/protocol';
 import type { GameSettings } from '../../shared/types';
 import { RuleSettings } from '../components/Panels';
@@ -120,7 +120,7 @@ export function HostJoin({ mode, name, avatar, initialCode, onName, onAvatar, on
 const SHARE_ICON = <span className="share-ico" aria-label="Share icon">⬆︎</span>;
 
 export function InstallSteps({ platform }: { platform: InstallPlatform }) {
-  let steps: React.ReactNode[];
+  let steps: ReactNode[];
   let note: string | null = 'Swoop then opens full screen, like a regular app.';
   switch (platform) {
     case 'ios-safari':
