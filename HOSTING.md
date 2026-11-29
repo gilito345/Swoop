@@ -80,3 +80,9 @@ To deploy the function by hand: `npm run build:function && npx supabase function
 ## Out of scope for hosting
 
 Leave the game rules and engine alone. The rule interpretations are deliberate (README → "Rule interpretations"). If something in gameplay looks wrong, report it to the owner instead of changing the code.
+
+## Recorded moves (improving the Super Hard AI)
+
+The game records human moves to help improve the Super Hard AI. For each move it notes what Super Hard would have done instead and keeps the position whenever the two differ. It also records each player's hand results, so analysis can focus on players who play well. Records include the player's display name. They're stored in two private tables, `swoop_moves` and `swoop_hands`, created automatically and locked like the room tables. Players can switch recording off in Settings → Help improve the AI.
+
+To download the data, run **Actions → Export AI training data → Run workflow**. The workflow summary shows a report, and `training-export.json` plus `report.md` are attached as an artifact for 7 days. This needs the access token to have database read access; if it doesn't, export the two tables as CSV from the Supabase Table Editor and run `node scripts/analyze-training.mjs swoop_moves.csv swoop_hands.csv`.

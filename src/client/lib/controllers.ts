@@ -3,8 +3,9 @@ import { applyAction, createGame, EngineError, nextHand, viewFor } from '../../s
 import { chooseAction } from '../../shared/ai';
 import type { Ack, ChatMessage, JoinResult, RoomView } from '../../shared/protocol';
 import type { Action, GameSettings, GameState, PlayerView } from '../../shared/types';
-import { clearSession, loadSession, saveSession, saveSolo, type AnimSpeed, type SoloSave } from './storage';
+import { clearSession, loadPrefs, loadSession, saveSession, saveSolo, type AnimSpeed, type SoloSave } from './storage';
 import { recordNet } from './netstats';
+import { recordSoloHand, recordSoloMove } from './training';
 import { callServer, configured, RoomSignals } from './supabase';
 
 export interface SeatMeta {
@@ -70,6 +71,8 @@ export function useSoloGame(save: SoloSave | null, speed: AnimSpeed, paused: boo
       if (e instanceof EngineError) return { ok: false, error: e.message, code: e.code };
       throw e;
     }
+    recordSoloMove(viewFor(st, 0), a);
+    if (st.phase === 'playing' && next.phase !== 'playing') recordSoloHand(next);
     stateRef.current = next;
     commit();
     return { ok: true };
@@ -95,6 +98,7 @@ export function useSoloGame(save: SoloSave | null, speed: AnimSpeed, paused: boo
       const seat = cur.current;
       const next = structuredClone(cur);
       applyAction(next, seat, chooseAction(viewFor(next, seat), next.settings.aiDifficulty));
+      if (next.phase !== 'playing') recordSoloHand(next);
       stateRef.current = next;
       commit();
     }, delay);
@@ -341,7 +345,7 @@ export function remoteController(remote: RemoteApi): GameController | null {
     view: room.game,
     seats: room.seats.map((s) => ({ name: s.name, avatar: s.avatar, kind: s.kind, connected: s.connected, aiControlled: s.aiControlled, isHost: s.isHost, playerId: s.playerId })),
     mySeat: room.you.seat,
-    act: (action) => remote.emit('game:action', { actionId: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2), seq: room.game!.seq, action }),
+    act: (action) => remote.emit('game:action', { actionId: crypto.randomUUID?.() ?? Math.random().toString(36).slice(2), seq: room.game!.seq, action, ...(loadPrefs().shareMoves === false ? { log: false } : {}) }),
     turnDeadline: room.turnDeadline ? room.turnDeadline - remote.clockOffset : null,
     multiplayer: true
   };

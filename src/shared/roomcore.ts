@@ -15,6 +15,7 @@ import type { Ack, ChatMessage, RoomPhase, RoomView, SeatView } from './protocol
 import { DEFAULT_SETTINGS } from './types';
 import type { Action, Difficulty, GameSettings, GameState } from './types';
 import { cryptoRand, newId, sanitizeChat } from './security';
+import { handRecords, moveRecord, type HandRecord, type MoveRecord } from './training';
 
 export interface PlayerRec { id: string; tokenHash: string; name: string; avatar: string; seat: number }
 export interface SeatRec {
@@ -28,6 +29,8 @@ export interface SeatRec {
   replacedByAI: boolean;
   pendingReclaim: boolean;
   chatMuted: boolean;
+  /** The player opted out of having their moves recorded (Settings). */
+  noLog?: boolean;
 }
 export interface RoomData {
   code: string;
@@ -93,6 +96,8 @@ export function newRoom(code: string, now: number): RoomData {
 export class RoomOps {
   /** Set when the last player leaves: the room should be deleted. */
   deleted = false;
+  /** Human moves and hand results recorded during this request (see training.ts), saved by the caller. */
+  training: { moves: MoveRecord[]; hands: HandRecord[] } = { moves: [], hands: [] };
 
   constructor(public room: RoomData, private c: Ctx) {}
 
@@ -382,7 +387,7 @@ export class RoomOps {
     this.system('Game started. Good luck!');
   }
 
-  private action(player: PlayerRec, p: { actionId: string; seq: number; action: Action } | undefined): Ack {
+  private action(player: PlayerRec, p: { actionId: string; seq: number; action: Action; log?: boolean } | undefined): Ack {
     const room = this.room;
     if (!p || typeof p.actionId !== 'string' || p.actionId.length > 64) return fail('bad_action', 'Invalid request.');
     if (room.recentActionIds.includes(p.actionId)) return fail('duplicate', 'Already processed.');
@@ -391,8 +396,18 @@ export class RoomOps {
     const seat = room.seats[player.seat];
     if (seat.replacedByAI && !seat.pendingReclaim) return fail('ai_controlled', 'The AI is covering your seat. You will regain control shortly.');
     if (seat.pendingReclaim) return fail('ai_controlled', 'You will regain control after this turn.');
-    const err = this.apply(player.seat, sanitizeAction(p.action));
+    const action = sanitizeAction(p.action);
+    seat.noLog = p.log === false;
+    // Compare with what Super Hard would do, from the position before the move (recorded only if the move is legal).
+    let rec: MoveRecord | null = null;
+    if (!seat.noLog && action && room.game) {
+      try {
+        rec = moveRecord({ source: 'online', room: room.code, game: room.game.gameId, player: player.id, name: player.name }, viewFor(room.game, player.seat), action);
+      } catch { rec = null; }
+    }
+    const err = this.apply(player.seat, action);
     if (err) return err;
+    if (rec) this.training.moves.push(rec);
     room.recentActionIds.push(p.actionId);
     if (room.recentActionIds.length > 50) room.recentActionIds.shift();
     return ok();
@@ -423,6 +438,11 @@ export class RoomOps {
       if (s.pendingReclaim && (g.current !== i || g.phase !== 'playing')) { s.pendingReclaim = false; s.replacedByAI = false; }
     });
     if (g.phase === 'handOver' || g.phase === 'gameOver') {
+      if (room.phase === 'playing') {
+        // A hand just ended: record how each (opted-in) human did.
+        const seats = room.seats.flatMap((s, i) => (s.kind === 'human' && s.playerId && !s.noLog ? [{ seat: i, player: s.playerId, name: s.name }] : []));
+        if (seats.length) this.training.hands.push(...handRecords(g, seats, { source: 'online', room: room.code }));
+      }
       room.phase = g.phase;
       room.readyNext = room.seats.map((s) => s.kind !== 'human');
     } else {

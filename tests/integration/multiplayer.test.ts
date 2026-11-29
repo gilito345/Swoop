@@ -21,6 +21,8 @@ class Client {
   token = '';
   code = '';
   lastKey = '';
+  /** Opted out of move recording (the Settings toggle). */
+  noLog = false;
 
   async call<T = unknown>(op: string, payload?: unknown): Promise<Reply<T>> {
     const r = await handleRequest({ op, code: this.code, token: this.token, payload, v: this.state?.version }, deps) as Reply<T>;
@@ -47,7 +49,7 @@ class Client {
     return ack;
   }
   act(action: unknown, actionId = Math.random().toString(36).slice(2)) {
-    return this.emit('game:action', { actionId, seq: this.state!.game!.seq, action });
+    return this.emit('game:action', { actionId, seq: this.state!.game!.seq, action, ...(this.noLog ? { log: false } : {}) });
   }
 }
 
@@ -260,6 +262,44 @@ describe('fair play and synchronisation', () => {
     expect(new Set(all.map((c) => JSON.stringify(c.state!.game!.pile))).size).toBe(1);
     expect(host.state!.game!.handResult).not.toBeNull();
     expect(new Set(all.map((c) => JSON.stringify(c.state!.game!.scores))).size).toBe(1);
+  });
+
+  it('records human moves (compared with Super Hard) and hand results, except for players who opted out', async () => {
+    repo.moves.length = 0; repo.hands.length = 0;
+    const host = new Client();
+    const { code } = await host.create('Gilito');
+    const g = new Client(); await g.join(code, 'Primo');
+    const quiet = new Client(); await quiet.join(code, 'Quiet');
+    quiet.noLog = true;
+    await readyAll(g, quiet);
+    await host.emit('lobby:start');
+    await playUntil([host, g, quiet], () => host.state!.phase === 'handOver' || host.state!.phase === 'gameOver');
+    const names = new Set(repo.moves.map((m) => m.name));
+    expect(names.has('Gilito') || names.has('Primo')).toBe(true);
+    expect(names.has('Quiet')).toBe(false);
+    expect(repo.moves.every((m) => m.room === code && m.source === 'online' && m.hand === 1)).toBe(true);
+    // Disagreements keep the position for replaying; agreements don't.
+    for (const m of repo.moves) {
+      expect(m.agreed ? m.data === undefined && m.gap === 0 : !!m.data && m.human !== m.ai).toBe(true);
+      if (m.data) expect(m.data.view.players[m.seat].hand).toBeDefined();
+    }
+    // One hand row per opted-in human; nobody else's hidden cards stored.
+    expect(repo.hands.map((h) => h.name).sort()).toEqual(['Gilito', 'Primo']);
+    expect(repo.hands.filter((h) => h.won).length).toBeLessThanOrEqual(1);
+    const otherHands = repo.moves.filter((m) => m.data).flatMap((m) => m.data!.view.players.filter((_, i) => i !== m.seat).map((p) => p.hand));
+    expect(otherHands.every((h) => h === undefined)).toBe(true);
+  });
+
+  it('accepts batches of solo-game records and drops malformed ones', async () => {
+    repo.moves.length = 0; repo.hands.length = 0;
+    const r = await handleRequest({ op: 'log:upload', payload: {
+      moves: [{ game: 'g1', hand: 1, seat: 0, player: 'dev', name: 'Gilito', human: 'play 7x2', ai: 'play 7x2', agreed: true, gap: 0 }, 'junk', null],
+      hands: [{ game: 'g1', hand: 1, seat: 0, player: 'dev', name: 'Gilito', won: true, points: 0, total: 0 }]
+    } }, deps);
+    expect(r.ok).toBe(true);
+    expect(repo.moves).toHaveLength(1);
+    expect(repo.moves[0].source).toBe('solo');
+    expect(repo.hands).toHaveLength(1);
   });
 
   it('mixed human + AI game plays to completion and supports a rematch in the same room', async () => {

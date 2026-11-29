@@ -28,6 +28,26 @@ create table if not exists public.swoop_presence (
 create index if not exists swoop_rooms_updated_at_idx on public.swoop_rooms (updated_at);
 alter table public.swoop_rooms enable row level security;
 alter table public.swoop_presence enable row level security;
+-- Recorded human moves and hand results, for improving the Super Hard AI (see src/shared/training.ts).
+create table if not exists public.swoop_moves (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  source text not null, room text, game text not null, hand integer not null, seat integer not null,
+  player text not null, name text not null,
+  human text not null, ai text not null, agreed boolean not null, gap real,
+  data text
+);
+create table if not exists public.swoop_hands (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  source text not null, room text, game text not null, hand integer not null, seat integer not null,
+  player text not null, name text not null,
+  won boolean not null, points integer not null, total integer not null, place integer
+);
+create index if not exists swoop_moves_game_idx on public.swoop_moves (game, hand, seat);
+create index if not exists swoop_hands_game_idx on public.swoop_hands (game, hand, seat);
+alter table public.swoop_moves enable row level security;
+alter table public.swoop_hands enable row level security;
 `;
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3, idle_timeout: 20, connect_timeout: 10 });
@@ -138,6 +158,27 @@ const repo = {
   // Tell the other phones after replying, so the player who moved doesn't wait for it.
   async broadcast(code: string, version: number) {
     inBackground(sendSignal(code, { v: version }).then((r) => { if (!r.ok) console.error('broadcast failed', JSON.stringify(r)); }));
+  },
+
+  // Recorded moves for improving the AI. Never allowed to break a game: errors are logged and dropped.
+  async logTraining(moves: any[], hands: any[], wait?: boolean) {
+    const job = (async () => {
+      if (moves.length) {
+        const rows = moves.map((m) => ({
+          source: m.source, room: m.room ?? null, game: m.game, hand: m.hand, seat: m.seat, player: m.player, name: m.name,
+          human: m.human, ai: m.ai, agreed: m.agreed, gap: m.gap ?? null, data: m.data ? JSON.stringify(m.data) : null
+        }));
+        await sql`insert into public.swoop_moves ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'human', 'ai', 'agreed', 'gap', 'data')}`;
+      }
+      if (hands.length) {
+        const rows = hands.map((h) => ({
+          source: h.source, room: h.room ?? null, game: h.game, hand: h.hand, seat: h.seat, player: h.player, name: h.name,
+          won: h.won, points: h.points, total: h.total, place: h.place ?? null
+        }));
+        await sql`insert into public.swoop_hands ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'won', 'points', 'total', 'place')}`;
+      }
+    })().catch((e) => { console.error('logTraining', e); if (wait) throw e; });
+    if (wait) await job; else inBackground(job);
   },
 
   async sweep() {

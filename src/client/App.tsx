@@ -12,6 +12,7 @@ import { HostJoin, Menu, SoloSetup } from './screens/Menu';
 import { InviteBox, Lobby } from './screens/Lobby';
 import { Tutorial } from './screens/Tutorial';
 import { NetTiming } from './components/NetTiming';
+import { flushTraining } from './lib/training';
 import { difficultyName, setLang, t, tServer } from './lib/i18n';
 
 declare const __STATIC__: boolean;
@@ -24,6 +25,7 @@ export default function App() {
   setLang(prefs.lang); // before anything renders, so every t() below uses the chosen language
   const setPrefs = useCallback((p: Partial<Prefs>) => setPrefsState((cur) => { const n = { ...cur, ...p }; savePrefs(n); return n; }), []);
   useEffect(() => { setSoundEnabled(prefs.sound); }, [prefs.sound]);
+  useEffect(() => { void flushTraining(); }, []); // upload any solo-game records left from last time
   useEffect(() => { document.documentElement.style.setProperty('--spd', String(SPEED_FACTOR[prefs.animSpeed])); }, [prefs.animSpeed]);
   useEffect(() => {
     applyAppearance(prefs);

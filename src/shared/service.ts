@@ -9,6 +9,7 @@
 import type { Ack, ChatMessage, JoinResult, RoomView } from './protocol';
 import { DEFAULT_TIMING, fail, newRoom, RoomOps, type RoomData, type Timing } from './roomcore';
 import { hashToken, isRoomCode, newToken, roomCode, sanitizeName } from './security';
+import { cleanUpload, type HandRecord, type MoveRecord } from './training';
 
 export interface RoomRow { data: RoomData; version: number }
 
@@ -27,6 +28,11 @@ export interface Repo {
   /** Delete rooms nobody has used for a while. */
   sweep(): Promise<void>;
   countRooms(): Promise<number>;
+  /**
+   * Save recorded human moves and hand results (for improving the AI). Optional: stores without it skip logging.
+   * Online games call it after replying (it may run in the background); uploads from phones pass wait=true.
+   */
+  logTraining?(moves: MoveRecord[], hands: HandRecord[], wait?: boolean): Promise<void>;
 }
 
 export interface Reply<T = unknown> extends Ack<T> {
@@ -60,6 +66,7 @@ export async function handleRequest(body: unknown, deps: Deps): Promise<Reply> {
 
   if (op === 'room:create') return create(p, deps, timing);
   if (op === 'room:join') return join(p, deps, timing);
+  if (op === 'log:upload') return upload(p, deps);
   if (AUTH_OPS.has(op)) return authed(op, req.code, req.token, p, typeof req.v === 'number' ? req.v : null, deps, timing);
   return fail('bad_request', 'Unknown request.');
 }
@@ -120,6 +127,7 @@ async function authed(op: string, rawCode: unknown, token: unknown, p: any, know
   if (!isRoomCode(code) || typeof token !== 'string' || !token || token.length > 100) return fail('bad_session', 'Session not found.');
   const tokenHash = await hashToken(token);
   let changedVersion = 0;
+  let training: RoomOps['training'] | null = null;
   const reply = await deps.repo.withRoom<Reply>(code, async (row, presence, touch) => {
     if (!row) return { write: 'none', result: fail('no_room', 'That room has closed.') };
     const now = deps.now();
@@ -130,6 +138,7 @@ async function authed(op: string, rawCode: unknown, token: unknown, p: any, know
       return { write: 'none', result: reason ? fail('kicked', reason) : fail('bad_session', 'Session not found for this room.') };
     }
     const before = JSON.stringify(row.data);
+    training = ops.training;
     presence[player.id] = now;
     ops.reconcile();
     let result: Ack = { ok: true };
@@ -154,5 +163,16 @@ async function authed(op: string, rawCode: unknown, token: unknown, p: any, know
     return changed ? { write: 'save', data: ops.room, version, result: out } : { write: 'none', result: out };
   });
   if (changedVersion) await deps.repo.broadcast(code, changedVersion).catch(() => {});
+  const t = training as RoomOps['training'] | null;
+  if (t && (t.moves.length || t.hands.length) && changedVersion) await deps.repo.logTraining?.(t.moves, t.hands).catch(() => {});
   return reply;
+}
+
+/** Records from solo games, uploaded by phones in batches. */
+async function upload(p: any, deps: Deps): Promise<Reply> {
+  if (!deps.repo.logTraining) return { ok: true, data: { saved: 0 } };
+  const { moves, hands } = cleanUpload(p ?? {});
+  if (!moves.length && !hands.length) return { ok: true, data: { saved: 0 } };
+  try { await deps.repo.logTraining(moves, hands, true); } catch { return fail('server_error', 'Could not save.'); }
+  return { ok: true, data: { saved: moves.length + hands.length } };
 }

@@ -2,11 +2,14 @@
 // serialised, like the row lock in Postgres. Rooms are stored as JSON so nothing is shared by reference.
 import type { RoomData } from '../../src/shared/roomcore';
 import type { Repo, RoomRow, WriteResult } from '../../src/shared/service';
+import type { HandRecord, MoveRecord } from '../../src/shared/training';
 
 export class MemoryRepo implements Repo {
   rooms = new Map<string, { json: string; version: number }>();
   presence = new Map<string, Record<string, number>>();
   broadcasts: { code: string; version: number }[] = [];
+  moves: MoveRecord[] = [];
+  hands: HandRecord[] = [];
   private locks = new Map<string, Promise<unknown>>();
 
   /** Read a room's stored state (a copy). */
@@ -59,4 +62,5 @@ export class MemoryRepo implements Repo {
   async broadcast(code: string, version: number) { this.broadcasts.push({ code, version }); }
   async sweep() {}
   async countRooms() { return this.rooms.size; }
+  async logTraining(moves: MoveRecord[], hands: HandRecord[]) { this.moves.push(...structuredClone(moves)); this.hands.push(...structuredClone(hands)); }
 }

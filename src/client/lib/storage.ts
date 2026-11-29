@@ -43,10 +43,12 @@ export interface Prefs {
   dimCards: 'off' | 'on' | 'auto';
   /** App language. Defaults to the phone's language on the first visit. */
   lang: Lang;
+  /** Record my moves (with my name) to help improve the Super Hard AI. Settings → Help improve the AI. */
+  shareMoves: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
   name: '', avatar: '🦊', sound: true, animSpeed: 'normal', showChat: true, mutedPlayers: [],
-  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false, felt: 'classic', dimCards: 'off', lang: detectLang()
+  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false, felt: 'classic', dimCards: 'off', lang: detectLang(), shareMoves: true
 };
 export const loadPrefs = () => {
   const p = read<Prefs>('swoop.prefs', DEFAULT_PREFS);

@@ -17,9 +17,12 @@ Swoop is a finished, tested web card game: a React/TypeScript client plus an aut
 - `src/client/lib/supabase.ts`: HTTPS calls to the function, plus a minimal Realtime (Phoenix) websocket client
 - `src/client/lib/controllers.ts`: `useRemote` (heartbeat, ticks at `dueAt`, versioned views)
 - `.github/workflows/deploy.yml`: test → deploy function → build → Pages → smoke test
+- `src/shared/training.ts`: recording human moves vs Super Hard's top choice (online: roomcore/service → `swoop_moves` / `swoop_hands`; solo: `src/client/lib/training.ts` uploads batches via `log:upload`). Opt-out: Settings → Help improve the AI
+- `.github/workflows/export-training.yml` + `scripts/export-training.mjs` / `scripts/analyze-training.mjs`: download the recordings and summarise where good players disagree with Super Hard
 
 ## Constraints that matter
 - The server is stateless. Every request loads the room under `select … for update`, applies one op plus at most one due automatic step (`runDue`), recomputes `dueAt` (`plan`), and saves only if something changed.
 - No game data goes over Realtime, only `{ v: version }`. Phones fetch their own view. Keep it that way, because Realtime public channels are readable by anyone who knows the room code.
-- Room tables have RLS on with no policies. Don't add policies that expose `data` (it contains every hand).
+- Room tables have RLS on with no policies. Don't add policies that expose `data` (it contains every hand). The same goes for `swoop_moves` / `swoop_hands` (player names, positions).
+- Recording must never break a game: it runs after the reply, and errors are logged and dropped.
 - Don't change game rules or the engine as part of hosting work. The rule interpretations are deliberate (README → "Rule interpretations").

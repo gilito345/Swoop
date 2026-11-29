@@ -5,6 +5,7 @@ import { FELTS, type Prefs, type Stats } from '../lib/storage';
 import { Modal } from './Overlays';
 import { LANGS, difficultyName, t, tServer } from '../lib/i18n';
 import { Rich } from './Rich';
+import { clearTraining } from '../lib/training';
 
 export function RuleSettings({ value, onChange, disabled, multiplayer }: {
   value: GameSettings; onChange?: (s: Partial<GameSettings>) => void; disabled?: boolean; multiplayer?: boolean;
@@ -108,6 +109,11 @@ export function PersonalSettings({ prefs, onChange }: { prefs: Prefs; onChange: 
       <label className="setting toggle">
         <span><b>{t('Colour-blind mode')}</b><small>{t('Adds shapes to the card hints: solid ring = play, dashed outline = collect pile, ★ badge = Swoop')}</small></span>
         <input type="checkbox" checked={prefs.colorBlind} onChange={(e) => onChange({ colorBlind: e.target.checked })} />
+        <span className="switch" aria-hidden />
+      </label>
+      <label className="setting toggle">
+        <span><b>{t('Help improve the AI')}</b><small>{t('Records your moves, with your name, so the Super Hard AI can learn from good players.')}</small></span>
+        <input type="checkbox" checked={prefs.shareMoves !== false} onChange={(e) => { if (!e.target.checked) clearTraining(); onChange({ shareMoves: e.target.checked }); }} />
         <span className="switch" aria-hidden />
       </label>
     </div>

@@ -110,6 +110,14 @@ const forged = await call({ op: 'room:resume', code, token: 'forged-token' });
 if (forged.ok) fail('SECURITY: a forged token was accepted');
 step('forged token rejected');
 
+// Move recording (for improving the AI): an upload of one test record must be saved.
+const up = await call({ op: 'log:upload', payload: {
+  moves: [{ game: 'smoke', hand: 1, seat: 0, player: 'smoke', name: 'smoke-test', human: 'pass', ai: 'pass', agreed: true, gap: 0 }],
+  hands: [{ game: 'smoke', hand: 1, seat: 0, player: 'smoke', name: 'smoke-test', won: true, points: 0, total: 0 }]
+} });
+if (!up.ok || up.data?.saved !== 2) fail(`move recording: ${up.error ?? JSON.stringify(up.data)}`);
+step('move recording saves to the database');
+
 // Timing (informational): how long requests take, and how much of that is database time. If the function
 // runs far from the database, "db" is hundreds of ms.
 const times = [];
