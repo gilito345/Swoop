@@ -9,7 +9,29 @@ interface Candidate {
 }
 
 const ALL_RANKS: Rank[] = [...RANKS, 'JK'];
-export const TUNE = { track: true, risk: true, collectBonus: true, noise: true };
+/**
+ * Strategy switches and weights (the simulator in tests/unit/ai-strategy.test.ts flips these).
+ * saveLow / freeCollect are Hard's "keep your low cards for later" strategy:
+ *  - Play the highest card you legally can, so low cards (easier to play later) are saved.
+ *  - "Free" collects: when picking up the Pile adds no turns to clearing your cards (every Pile card
+ *    matches a rank you hold, and "max four" doesn't push a rank to five), shed a higher card instead.
+ * In AI-vs-AI simulations Hard with this strategy beat the previous Hard in about 99% of games.
+ */
+export const TUNE = {
+  track: true, risk: true, collectBonus: true, noise: true,
+  saveLow: true, slRank: 1.5, slOffset: 8, mysBoost: 30, swoopBoost: 27, collectBoost: 10,
+  freeCollect: true, fcRank: 0.5, fcPts: 0.5, fcFlat: 2
+};
+
+/**
+ * Rough minimum number of turns needed to clear these cards: one turn per rank (a set goes down together),
+ * or one per four with "max four matching" on (five 7s take two turns). Each Mystery Card takes its own turn.
+ */
+export function turnsToClear(counts: Map<Rank, number>, mysteries: number, maxFour: boolean): number {
+  let t = mysteries;
+  for (const n of counts.values()) if (n > 0) t += maxFour ? Math.ceil(n / 4) : 1;
+  return t;
+}
 
 /** Counts of cards this seat cannot see (other hands, mystery cards, undealt), inferred from public info. */
 export function unseenCounts(view: PlayerView): Record<Rank, number> {
@@ -76,6 +98,7 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
   const dist = difficulty === 'hard' && TUNE.track ? unseenCounts(view) : uniformCounts();
   const unseenTotal = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
   const out: Candidate[] = [];
+  const myMysteries = me.table.filter((t) => t.hasMystery).length;
 
   const groups = new Map<Rank, { total: number; faceUp: number }>();
   for (const a of available) {
@@ -108,6 +131,8 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
   }
 
   const hasNormal = [...groups.keys()].some((r) => !isSwoopCard(r) && (!top || rankOrder(r) <= rankOrder(top.rank)));
+  // Positive = prefer playing low cards (forces the next player to collect); negative = save them for later.
+  const saveLow = difficulty === 'hard' && TUNE.saveLow;
   const lowWeight = danger ? 1.6 : 0.6;
   const endgame = myTotal <= 4 || danger;
 
@@ -124,6 +149,7 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
         }
         if (!hasNormal) score += 18 + pile.length * 2 + pilePts * 0.25; // avoids collecting
         if (endgame) score += 12 * k;
+        if (saveLow) score += TUNE.swoopBoost; // a Swoop costs no turn (you go again), and holding 10s/Jokers risks 50 points
         out.push({ action: { type: 'play', cardIds: pickCards(available, rank, k).map((c) => c.id) }, score, label: `swoop ${rank}x${k}` });
       }
       continue;
@@ -140,7 +166,8 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
       if (!higher) {
         if (runAfter >= 4) score += 40 + pilePts * 0.05;
         else {
-          score += (13 - rankOrder(rank)) * lowWeight; // force opponents to collect
+          // Hard saves low cards for later (prefers the highest legal play); the others play low to force collects.
+          score += saveLow ? TUNE.slOffset + rankOrder(rank) * TUNE.slRank : (13 - rankOrder(rank)) * lowWeight;
           if (runAfter === 3) score -= threeRisk(rank);
           if (!top) score += g.total * 1.5; // lead with sets
         }
@@ -152,7 +179,25 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
         const canSwoop = view.settings.allowAddAfterCollect && totalRank >= 4 && (!maxFour || true);
         let s = score - (pile.length * 3.2 + pilePts * 0.45) - rankOrder(rank) * 0.3 - 6;
         if (canSwoop) s += 36 + (difficulty === 'hard' && TUNE.collectBonus ? 6 : 0);
+        // A "free" collect: if every card in the Pile matches ranks we already hold, picking it up doesn't add
+        // a turn to clearing our cards. Then shedding these higher cards now and keeping our low cards for
+        // later (low cards are easier to play) is worth more than the Pile's size suggests.
+        if (saveLow && TUNE.freeCollect && !canSwoop && pile.length) {
+          const counts = new Map<Rank, number>([...groups].map(([r, gg]) => [r, gg.total]));
+          const playedOnly = new Map(counts);
+          playedOnly.set(rank, (playedOnly.get(rank) ?? 0) - k);
+          const afterCollect = new Map(playedOnly);
+          for (const c of pile) afterCollect.set(c.rank, (afterCollect.get(c.rank) ?? 0) + 1);
+          const extraTurns = turnsToClear(afterCollect, myMysteries, maxFour) - turnsToClear(playedOnly, myMysteries, maxFour);
+          if (extraTurns <= 0) {
+            // Undo the size-based penalty; keep a points cost (more if someone is about to go out).
+            s += pile.length * 3.2 + pilePts * 0.45;
+            s -= pilePts * (danger ? 0.5 : TUNE.fcPts) + TUNE.fcFlat;
+            s += rankOrder(rank) * TUNE.fcRank; // the higher the card we shed, the better
+          }
+        }
         if (difficulty === 'easy' && hasNormal) s -= 30;
+        if (saveLow) s += TUNE.collectBoost;
         out.push({ action: { type: 'play', cardIds: cs.map((c) => c.id), collect: true }, score: s, label: `collect ${rank}x${k}` });
       }
     }
@@ -175,6 +220,7 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
     let score = 4 + 3 + 6 * 0.4 + pSwoop * 18 + pFour * 30 - pHigher * (pile.length * 3.2 + pilePts * 0.45 + 4);
     if (!available.length) score += 50; // only option
     if (difficulty === 'easy') score -= 4;
+    if (saveLow) score += TUNE.mysBoost; // each Mystery Card needs a turn of its own: don't leave them all for the end
     out.push({ action: { type: 'mystery', slot }, score, label: `mystery ${slot}` });
   });
 
