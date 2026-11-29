@@ -389,7 +389,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
           <button className="btn ghost" onClick={() => setShowLog((s) => !s)}>Log</button>
         </div>
         {myTurn && !selCards.length && mystery == null && !addPhase && (
-          <div className="hint">Tap a card to pick all of that rank (tap one again to leave it out). <span className="lg-valid">Green</span> = play · <span className="lg-collect">Amber</span> = collect pile · <span className="lg-swoop">Gold</span> = Swoop</div>
+          <div className="hint">Tap a card to pick all of that rank (tap one again to leave it out). <span className="cb-off"><span className="lg-valid">Green</span> = play · <span className="lg-collect">Coral</span> = collect pile · <span className="lg-swoop">Gold</span> = Swoop</span><span className="cb-on"><span className="lg-valid">Solid ring</span> = play · <span className="lg-collect">Dashed</span> = collect pile · <span className="lg-swoop">★ badge</span> = Swoop</span></div>
         )}
       </div>
 

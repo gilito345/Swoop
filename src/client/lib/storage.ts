@@ -26,10 +26,12 @@ export interface Prefs {
   sortMode: 'rank' | 'points' | 'none';
   /** The tutorial has been offered before the first solo game (offered only once). */
   tutorialOffered: boolean;
+  /** Colour-blind mode: adds shape cues (dashed / star / double ring) to the colour hints. */
+  colorBlind: boolean;
 }
 export const DEFAULT_PREFS: Prefs = {
   name: '', avatar: '🦊', sound: true, animSpeed: 'normal', showChat: true, mutedPlayers: [],
-  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false
+  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false
 };
 export const loadPrefs = () => {
   const p = read<Prefs>('swoop.prefs', DEFAULT_PREFS);

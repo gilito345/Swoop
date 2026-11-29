@@ -120,7 +120,7 @@ export const LESSONS: Lesson[] = [
     title: 'Too high? Collect the Pile',
     intro:
       'If you play a card **higher** than the top card, you **collect the Pile**: every card in it goes into your hand, and your card starts a new Pile. ' +
-      'Those cards count against you if you\'re still holding them when someone goes out. Cards that would collect glow **amber**.',
+      'Those cards count against you if you\'re still holding them when someone goes out. Cards that would collect glow **coral** (a dashed outline in colour-blind mode).',
     steps: [
       {
         task: 'Everything you have is higher than the 4, so you have to collect. Tap your **Jack**, then **Collect Pile & Play**, and confirm.',

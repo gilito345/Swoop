@@ -22,6 +22,7 @@ export default function App() {
   const setPrefs = useCallback((p: Partial<Prefs>) => setPrefsState((cur) => { const n = { ...cur, ...p }; savePrefs(n); return n; }), []);
   useEffect(() => { setSoundEnabled(prefs.sound); }, [prefs.sound]);
   useEffect(() => { document.documentElement.style.setProperty('--spd', String(SPEED_FACTOR[prefs.animSpeed])); }, [prefs.animSpeed]);
+  useEffect(() => { document.documentElement.toggleAttribute('data-cb', prefs.colorBlind); }, [prefs.colorBlind]);
 
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const roomParam = params.get('room')?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) ?? '';

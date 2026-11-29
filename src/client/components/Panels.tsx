@@ -77,6 +77,11 @@ export function PersonalSettings({ prefs, onChange }: { prefs: Prefs; onChange: 
         <input type="checkbox" checked={prefs.showChat} onChange={(e) => onChange({ showChat: e.target.checked })} />
         <span className="switch" aria-hidden />
       </label>
+      <label className="setting toggle">
+        <span><b>Colour-blind mode</b><small>Adds shapes to the card hints: solid ring = play, dashed outline = collect pile, ★ badge = Swoop</small></span>
+        <input type="checkbox" checked={prefs.colorBlind} onChange={(e) => onChange({ colorBlind: e.target.checked })} />
+        <span className="switch" aria-hidden />
+      </label>
     </div>
   );
 }
