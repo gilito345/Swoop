@@ -469,4 +469,3 @@ small, .muted { color: var(--muted); }
 [data-dim] .toggle input:checked + .switch { background: #2c7d52; }
 [data-dim] .switch::after { background: #d9d5cb; }
 [data-dim] .coach-step, [data-dim] .run-3 { background: #b89a4e; }
-[data-dim] .mystery-available { box-shadow: 0 0 0 2px var(--gold), 0 0 8px rgba(216,180,90,.45); animation: none; }
