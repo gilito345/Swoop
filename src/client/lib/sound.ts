@@ -1,16 +1,68 @@
 // Tiny synthesized sound effects (no audio files needed).
+//
+// Phones pause web audio when you switch apps. iOS in particular leaves the AudioContext "interrupted" or
+// "suspended", and sometimes "running" but frozen (its clock stops). A context only restarts reliably from a
+// tap, so we try to wake it when the app comes back, again on every tap, and rebuild it if it's stuck.
 let ctx: AudioContext | null = null;
 let enabled = true;
+let lastCheck = { ctxTime: 0, wall: 0 };
 
 export function setSoundEnabled(v: boolean) { enabled = v; }
 
+function make(): AudioContext | null {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    return new AC();
+  } catch { return null; }
+}
+
+function rebuild() {
+  try { void ctx?.close(); } catch { /* already closed */ }
+  ctx = make();
+  lastCheck = { ctxTime: 0, wall: 0 };
+}
+
+/** Running, but the audio clock hasn't moved for a while: the iOS "frozen after interruption" state. */
+function frozen(a: AudioContext): boolean {
+  const now = performance.now();
+  const stuck = a.state === 'running' && lastCheck.wall > 0 && now - lastCheck.wall > 1000 && a.currentTime === lastCheck.ctxTime;
+  lastCheck = { ctxTime: a.currentTime, wall: now };
+  return stuck;
+}
+
+function wake(fromTap: boolean) {
+  if (!enabled) return;
+  if (!ctx || ctx.state === 'closed') { if (fromTap) rebuild(); else return; }
+  const a = ctx!;
+  if (a.state !== 'running') {
+    a.resume().catch(() => { if (fromTap) rebuild(); });
+  } else if (fromTap && frozen(a)) {
+    rebuild();
+  }
+  if (fromTap && ctx) {
+    // A silent blip inside the tap is what actually unlocks audio on iOS.
+    try {
+      const b = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = b; src.connect(ctx.destination); src.start(0);
+    } catch { /* ignore */ }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  const onTap = () => wake(true);
+  for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, onTap, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { lastCheck.wall = 0; wake(false); } });
+  window.addEventListener('pageshow', () => wake(false));
+  window.addEventListener('focus', () => wake(false));
+}
+
 function ac(): AudioContext | null {
   if (!enabled) return null;
-  try {
-    if (!ctx) ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-    if (ctx.state === 'suspended') void ctx.resume();
-    return ctx;
-  } catch { return null; }
+  if (!ctx) ctx = make();
+  if (!ctx) return null;
+  if (ctx.state !== 'running') void ctx.resume().catch(() => { /* will retry on the next tap */ });
+  return ctx;
 }
 
 function tone(freq: number, dur: number, type: OscillatorType = 'sine', gain = 0.08, delay = 0, slideTo?: number) {
