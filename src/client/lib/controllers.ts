@@ -206,8 +206,8 @@ export function useRemote(enabled: boolean): RemoteApi {
     try {
       const t0 = performance.now();
       r = await callServer<Reply<T>>(body);
-      const t = (r as { t?: { s: number; db: number; cold: boolean } }).t;
-      recordNet({ op: String(body.op), at: Date.now(), rtt: Math.round(performance.now() - t0), s: t?.s, db: t?.db, cold: t?.cold });
+      const t = (r as { t?: { s: number; db: number; cold: boolean; r?: string } }).t;
+      recordNet({ op: String(body.op), at: Date.now(), rtt: Math.round(performance.now() - t0), s: t?.s, db: t?.db, cold: t?.cold, region: t?.r });
       setConnected(true);
     } catch {
       setConnected(false);

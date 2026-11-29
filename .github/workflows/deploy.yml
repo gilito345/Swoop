@@ -67,7 +67,7 @@ jobs:
         run: |
           REPO="${{ github.event.repository.name }}"
           case "$REPO" in *.github.io) BASE="/" ;; *) BASE="/$REPO/" ;; esac
-          VITE_BASE="$BASE" VITE_SUPABASE_URL="https://$SUPABASE_PROJECT_REF.supabase.co" VITE_SUPABASE_KEY="${{ steps.key.outputs.key }}" npm run build
+          VITE_BASE="$BASE" VITE_SUPABASE_URL="https://$SUPABASE_PROJECT_REF.supabase.co" VITE_SUPABASE_KEY="${{ steps.key.outputs.key }}" VITE_SUPABASE_REGION="${{ steps.key.outputs.region }}" npm run build
 
       - uses: actions/configure-pages@v5
 
@@ -82,4 +82,4 @@ jobs:
       - name: Smoke test the live site
         env:
           SMOKE_VERBOSE: "1"
-        run: node scripts/smoke.mjs "https://$SUPABASE_PROJECT_REF.supabase.co" "${{ steps.key.outputs.key }}" "${{ steps.pages.outputs.page_url }}"
+        run: SUPABASE_REGION="${{ steps.key.outputs.region }}" node scripts/smoke.mjs "https://$SUPABASE_PROJECT_REF.supabase.co" "${{ steps.key.outputs.key }}" "${{ steps.pages.outputs.page_url }}"

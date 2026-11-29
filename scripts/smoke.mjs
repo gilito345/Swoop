@@ -6,7 +6,8 @@
 // The public key is the project's anon / publishable key (Supabase: Project Settings -> API Keys).
 const [base, key, site] = process.argv.slice(2);
 if (!base || !key) { console.error('Usage: node scripts/smoke.mjs <supabase-url> <public-key> [website-url]'); process.exit(2); }
-const fn = `${base.replace(/\/$/, '')}/functions/v1/swoop`;
+const region = process.env.SUPABASE_REGION?.trim();
+const fn = `${base.replace(/\/$/, '')}/functions/v1/swoop${region ? `?forceFunctionRegion=${region}` : ''}`;
 const fail = (msg) => { console.error(`FAIL: ${msg}`); process.exit(1); };
 const step = (msg) => console.log(`ok   ${msg}`);
 const headers = { 'Content-Type': 'application/json', apikey: key, ...(key.startsWith('eyJ') ? { Authorization: `Bearer ${key}` } : {}) };
@@ -108,6 +109,16 @@ step('rejoin with session token works');
 const forged = await call({ op: 'room:resume', code, token: 'forged-token' });
 if (forged.ok) fail('SECURITY: a forged token was accepted');
 step('forged token rejected');
+
+// Timing (informational): how long requests take, and how much of that is database time. If the function
+// runs far from the database, "db" is hundreds of ms.
+const times = [];
+for (let i = 0; i < 5; i++) {
+  const t0 = performance.now();
+  const r = await call({ op: 'room:sync', ...guest });
+  times.push(`${Math.round(performance.now() - t0)}ms (server ${r.t?.s ?? '?'} / db ${r.t?.db ?? '?'}${r.t?.r ? ` in ${r.t.r}` : ''})`);
+}
+console.log(`info timing, region ${region || 'nearest'}: ${times.join(', ')}`);
 
 await call({ op: 'room:leave', ...guest });
 await call({ op: 'room:leave', ...host });

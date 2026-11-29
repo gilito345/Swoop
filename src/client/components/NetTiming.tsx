@@ -32,7 +32,7 @@ export function NetTiming({ onClose }: { onClose: () => void }) {
         <thead><tr><th /><th>{t('total')}</th><th>{t('server')}</th><th>{t('db')}</th><th>{t('network')}</th></tr></thead>
         <tbody>{recent.map(row)}</tbody>
       </table>
-      <div className="nt-foot">{t('ms · ❄︎ = server was waking up · tap to hide')}</div>
+      <div className="nt-foot">{t('ms · ❄︎ = server was waking up · tap to hide')}{all.at(-1)?.region ? ` · ${all.at(-1)!.region}` : ''}</div>
     </div>
   );
 }

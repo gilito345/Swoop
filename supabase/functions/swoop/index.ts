@@ -100,26 +100,34 @@ const repo = {
     try { return await this.withRoomTx(code, fn); } finally { dbMs += performance.now() - t0; }
   },
 
+  // One lock-and-read query and one write query per request (plus begin/commit), since each database
+  // round trip costs a network hop.
   async withRoomTx(code: string, fn: (row: any, presence: Record<string, number>, touch: (pid: string, at: number) => void) => Promise<any>) {
     return await sql.begin(async (tx: any) => {
-      const rows = await tx`select data, version from public.swoop_rooms where code = ${code} for update`;
+      const rows = await tx`
+        select r.data, r.version,
+               (select coalesce(json_object_agg(p.player_id, (extract(epoch from p.last_seen) * 1000)::bigint), '{}'::json)
+                  from public.swoop_presence p where p.code = r.code) as presence
+          from public.swoop_rooms r where r.code = ${code} for update of r`;
       const row = rows.length ? { data: parse(rows[0].data), version: Number(rows[0].version) } : null;
       const presence: Record<string, number> = {};
-      if (row) {
-        for (const p of await tx`select player_id, last_seen from public.swoop_presence where code = ${code}`) presence[p.player_id] = ms(p.last_seen);
-      }
-      const touches: [string, number][] = [];
-      const out = await fn(row, presence, (pid, at) => touches.push([pid, at]));
+      if (row) for (const [pid, at] of Object.entries(parse(rows[0].presence) ?? {})) presence[pid] = Number(at);
+      const touches: { pid: string; at: number }[] = [];
+      const out = await fn(row, presence, (pid, at) => touches.push({ pid, at }));
       if (out.write === 'delete') {
         await tx`delete from public.swoop_rooms where code = ${code}`;
-      } else if (row) {
-        if (out.write === 'save') {
-          await tx`update public.swoop_rooms set data = ${JSON.stringify(out.data)}::jsonb, version = ${out.version}, updated_at = now() where code = ${code}`;
-        }
-        for (const [pid, at] of touches) {
-          await tx`insert into public.swoop_presence (code, player_id, last_seen) values (${code}, ${pid}, to_timestamp(${at / 1000}))
-                   on conflict (code, player_id) do update set last_seen = excluded.last_seen`;
-        }
+      } else if (row && (out.write === 'save' || touches.length)) {
+        const save = out.write === 'save';
+        await tx`
+          with saved as (
+            update public.swoop_rooms set data = ${save ? JSON.stringify(out.data) : null}::jsonb, version = ${save ? out.version : 0}, updated_at = now()
+             where code = ${code} and ${save}
+            returning 1
+          )
+          insert into public.swoop_presence (code, player_id, last_seen)
+          select ${code}, t.pid, to_timestamp(t.at / 1000.0)
+            from json_to_recordset(${JSON.stringify(touches)}::json) as t(pid text, at double precision)
+          on conflict (code, player_id) do update set last_seen = excluded.last_seen`;
       }
       return out.result;
     });
@@ -182,7 +190,7 @@ Deno.serve(async (req) => {
     const reply = await handleRequest(body, { repo, now: Date.now });
     // Timings for the in-app readout: total time in the function, time inside the database, first request
     // after the function started up ("cold").
-    return json({ ...reply, t: { s: Math.round(performance.now() - t0), db: Math.round(dbMs), cold } });
+    return json({ ...reply, t: { s: Math.round(performance.now() - t0), db: Math.round(dbMs), cold, r: Deno.env.get('SB_REGION') ?? undefined } });
   } catch (e) {
     console.error(e);
     return json({ ok: false, error: 'Server error', code: 'server_error' }, 500);

@@ -5,6 +5,10 @@
 export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/$/, '');
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY ?? '';
 export const configured = !!SUPABASE_URL && !!SUPABASE_KEY;
+/** Run the game server next to the database (set by the deploy workflow). A query parameter, not the x-region
+ *  header, so browsers don't need an extra CORS preflight. */
+const REGION = (import.meta.env.VITE_SUPABASE_REGION ?? '').trim();
+const FUNCTION_URL = `${SUPABASE_URL}/functions/v1/swoop${REGION ? `?forceFunctionRegion=${encodeURIComponent(REGION)}` : ''}`;
 
 const isJwt = (k: string) => k.startsWith('eyJ');
 
@@ -14,7 +18,7 @@ export async function callServer<T>(body: unknown, timeoutMs = 10000): Promise<T
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: SUPABASE_KEY };
     if (isJwt(SUPABASE_KEY)) headers.Authorization = `Bearer ${SUPABASE_KEY}`;
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/swoop`, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
+    const res = await fetch(FUNCTION_URL, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
     const data = await res.json().catch(() => null);
     if (!data) throw new Error(`HTTP ${res.status}`);
     return data as T;
