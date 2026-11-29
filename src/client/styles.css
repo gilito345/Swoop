@@ -444,7 +444,7 @@ small, .muted { color: var(--muted); }
 
 /* ---------- dark cards (Settings → Dark cards): black faces, white and red ink ---------- */
 /* Only background / ink / border here, so the play, collect, Swoop and selected glows still apply on top. */
-[data-dim] { --valid: #3cae68; --collect: #e66f55; }
+[data-dim] { --valid: #3cae68; --collect: #e66f55; --text: #e4e0d6; --gold-soft: #dcc584; --muted: rgba(228, 224, 214, 0.55); }
 [data-dim] .card:not(.joker):not(.card-back) { background: linear-gradient(160deg, #24262a 0%, #1b1c1f 60%, #151618 100%); color: #f1ede4; }
 [data-dim] .card:not(.joker):not(.card-back):not(.ten) { border-color: rgba(255,255,255,.32); }
 [data-dim] .card.red { color: #ff5a55; }
@@ -455,3 +455,18 @@ small, .muted { color: var(--muted); }
 [data-dim] .card.tone-swoop { box-shadow: 0 0 0 2px var(--gold), 0 0 8px rgba(216,180,90,.5); }
 [data-dim][data-cb] .card.tone-swoop { box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px #2a1e05, 0 0 0 6px var(--gold); }
 [data-dim] .card.tone-dim { filter: brightness(.6); }
+
+/* dark mode: buttons and chrome become outlined / tinted instead of bright solid fills */
+[data-dim] .btn { background: rgba(255,255,255,.045); }
+[data-dim] .btn.ghost { background: transparent; }
+[data-dim] .btn.primary { background: rgba(60,174,104,.16); border-color: rgba(60,174,104,.6); color: #9fe3bb; }
+[data-dim] .btn.gold { background: rgba(216,180,90,.13); border-color: rgba(216,180,90,.7); color: #e6cf8e; }
+[data-dim] .btn.warn { background: rgba(230,111,85,.15); border-color: rgba(230,111,85,.65); color: #ffb4a4; }
+[data-dim] .btn.danger, [data-dim] .btn.ghost.danger { background: rgba(226,87,76,.14); border-color: rgba(226,87,76,.6); color: #ffa39b; }
+[data-dim] .logo { color: #c7a752; text-shadow: 0 2px 0 #00000066; }
+[data-dim] .modal { border-color: rgba(216,180,90,.45); }
+[data-dim] .panel { border-color: rgba(216,180,90,.18); }
+[data-dim] .toggle input:checked + .switch { background: #2c7d52; }
+[data-dim] .switch::after { background: #d9d5cb; }
+[data-dim] .coach-step, [data-dim] .run-3 { background: #b89a4e; }
+[data-dim] .mystery-available { box-shadow: 0 0 0 2px var(--gold), 0 0 8px rgba(216,180,90,.45); animation: none; }
