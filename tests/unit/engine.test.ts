@@ -379,3 +379,20 @@ describe('AI', () => {
     expect(hardTotal).toBeLessThan(easyTotal);
   });
 });
+
+describe('log wording', () => {
+  it('says when cards come from the table, and uses singular / "an" correctly', async () => {
+    const { applyAction } = await import('../../src/shared/engine');
+    const { scenario, cards } = await import('./helpers');
+    const up = cards('8');
+    const s = scenario({ pile: cards('9'), players: [{ hand: cards('4', '8'), faceUp: up, mystery: cards('3') }, {}, {}, {}] });
+    applyAction(s, 0, { type: 'play', cardIds: [s.players[0].hand[1].id, up[0].id] });
+    expect(s.log.at(-1)!.text).toBe('played 2 8s (1 from the table)');
+    const t = scenario({ pile: cards('9'), players: [{ hand: cards('4'), faceUp: cards('8'), mystery: cards('3') }, {}, {}, {}] });
+    applyAction(t, 0, { type: 'play', cardIds: [t.players[0].table[0].faceUp!.id] });
+    expect(t.log.at(-1)!.text).toBe('played an 8 from the table');
+    const c = scenario({ pile: cards('3'), players: [{ hand: cards('K', '4'), faceUp: [], mystery: [] }, {}, {}, {}] });
+    applyAction(c, 0, { type: 'play', cardIds: [c.players[0].hand[0].id], collect: true });
+    expect(c.log.find((e) => e.type === 'collect')!.text).toBe('played a King and collected 1 card');
+  });
+});

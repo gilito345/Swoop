@@ -84,3 +84,19 @@ describe('simulation', () => {
     expect(wins).toBeGreaterThanOrEqual(games * 0.8);
   });
 });
+
+describe('10s and Jokers (Super Hard)', () => {
+  const opp = { hand: cards('5', '6', '7', '8', '9', 'J', 'Q', 'K') }; // nobody is close to going out
+  it('does not burn its 10s on an empty pile early in the hand', () => {
+    const s = scenario({ players: [{ hand: cards('10', '10', '4', '6', '9', 'K'), faceUp: [], mystery: [] }, opp, opp, opp] });
+    expect(best(s, 'superhard')).not.toMatch(/^swoop/);
+  });
+  it('uses one 10 to avoid picking up a pile that would cost extra turns', () => {
+    const s = scenario({ pile: cards('9', '8', '4', '3'), players: [{ hand: cards('10', '10', 'J', 'Q', 'K', 'K'), faceUp: [], mystery: [] }, opp, opp, opp] });
+    expect(best(s, 'superhard')).toBe('swoop 10x1');
+  });
+  it('dumps its 10s when an opponent is about to go out', () => {
+    const s = scenario({ players: [{ hand: cards('10', '10', '4', '6', '9', 'K'), faceUp: [], mystery: [] }, { hand: cards('5', '6') }, opp, opp] });
+    expect(best(s, 'superhard')).toBe('swoop 10x2');
+  });
+});

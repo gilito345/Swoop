@@ -15,12 +15,18 @@ const ALL_RANKS: Rank[] = [...RANKS, 'JK'];
  *  - Play the highest card you legally can, so low cards (easier to play later) are saved.
  *  - "Free" collects: when picking up the Pile adds no turns to clearing your cards (every Pile card
  *    matches a rank you hold, and "max four" doesn't push a rank to five), shed a higher card instead.
- * In AI-vs-AI simulations Super Hard beats Hard in about 99% of games.
+ *  - Smart 10s/Jokers: never burn them on an empty pile, play one at a time, and save them for a Pile whose
+ *    collection would add turns; dump them when an opponent has 4 or fewer cards or we're nearly out.
+ *    (Hoarding them completely tested worse: using one instead of a weak play is still good.)
+ * In AI-vs-AI simulations Super Hard beats Hard in about 99% of games, and the smart-10s version beats
+ * the earlier "dump them early" Super Hard in about 59% of games.
  */
 export const TUNE = {
   track: true, risk: true, collectBonus: true, noise: true,
   saveLow: true, slRank: 1.5, slOffset: 8, mysBoost: 30, swoopBoost: 27, collectBoost: 10,
-  freeCollect: true, fcRank: 0.5, fcPts: 0.5, fcFlat: 2
+  freeCollect: true, fcRank: 0.5, fcPts: 0.5, fcFlat: 2,
+  // Smart 10s/Jokers (Super Hard): save them for a Pile that would cost turns to pick up, dump them when someone is low.
+  smartSwoop: true, ssBase: 6, ssTurn: 14, ssPts: 0.25, ssLen: 1.2, ssExtra: 8, ssIdle: 30, ssDanger: 4, ssMine: 4, ssEmpty: -10
 };
 
 /**
@@ -141,6 +147,36 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
   for (const [rank, g] of groups) {
     const pts = cardPoints(rank);
     if (isSwoopCard(rank)) {
+      if (saveLow && TUNE.smartSwoop) {
+        // A 10/Joker never costs a turn whenever it's played, so it's worth most when it saves us from a bad Pile.
+        // Early on: keep it unless the alternative is collecting, then weigh what collecting would cost.
+        // When an opponent is low or we're nearly out: get rid of them (each one left is 50 points).
+        const nonSwoop = new Map<Rank, number>();
+        for (const [r, gg] of groups) if (!isSwoopCard(r)) nonSwoop.set(r, gg.total);
+        let extraTurns = 0;
+        if (!hasNormal && nonSwoop.size && pile.length) {
+          extraTurns = Infinity;
+          for (const [r, n] of nonSwoop) {
+            const playedOnly = new Map(nonSwoop); playedOnly.set(r, 0);
+            const after = new Map(playedOnly);
+            for (const c of pile) after.set(c.rank, (after.get(c.rank) ?? 0) + 1);
+            after.set(r, (after.get(r) ?? 0) + n); // the played cards start the new Pile; count them as still to clear
+            extraTurns = Math.min(extraTurns, turnsToClear(after, myMysteries, maxFour) - turnsToClear(nonSwoop, myMysteries, maxFour));
+          }
+        }
+        for (let k = 1; k <= g.total; k++) {
+          const faceUps = Math.min(k, g.faceUp);
+          let score: number;
+          const dumpNow = minOpp <= TUNE.ssDanger || myTotal <= TUNE.ssMine;
+          if (dumpNow || !nonSwoop.size) score = k * 4 + pts * k * 0.3 + faceUps * 3 + 20 + 12 * k;
+          else if (!pile.length) score = TUNE.ssEmpty - (k - 1) * TUNE.ssExtra + faceUps * 2;
+          else if (hasNormal) score = TUNE.ssIdle - (k - 1) * TUNE.ssExtra + faceUps * 2;
+          else score = TUNE.ssBase + Math.max(0, extraTurns) * TUNE.ssTurn + pilePts * TUNE.ssPts + pile.length * TUNE.ssLen
+            - (k - 1) * TUNE.ssExtra + faceUps * 2;
+          out.push({ action: { type: 'play', cardIds: pickCards(available, rank, k).map((c) => c.id) }, score, label: `swoop ${rank}x${k}` });
+        }
+        continue;
+      }
       for (let k = 1; k <= g.total; k++) {
         const faceUps = Math.min(k, g.faceUp);
         let score = k * 4 + pts * k * 0.3 + faceUps * 3 + 8;

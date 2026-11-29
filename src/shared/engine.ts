@@ -201,7 +201,8 @@ function doSwoop(state: GameState, seat: number, kind: 'four' | 'special', trigg
   if (kind === 'four') st.fourSwoops++; else st.specialSwoops++;
   emit(state, {
     type: 'swoop', seat, swoopKind: kind, cards: trigger, collectedCount: cleared,
-    text: kind === 'four' ? `SWOOP! Four ${rankName(trigger[0].rank)}s cleared ${cleared} cards` : `SWOOP! ${rankName(trigger[0].rank)} cleared ${cleared} cards`
+    text: (kind === 'four' ? `SWOOP! Four ${rankName(trigger[0].rank)}s` : `SWOOP! ${rankName(trigger[0].rank)}`)
+      + (cleared ? ` cleared ${plural(cleared, 'card')}` : ' on an empty pile')
   });
   // Same player gets another turn and may start the new pile with anything.
   state.turnPhase = 'start';
@@ -307,10 +308,11 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
       const preview = takeCards(state, seat, action.cardIds, true);
       const rank = preview[0].rank;
       const kind = classifyPlay(state, rank);
+      const fromTable = countFromTable(state, seat, action.cardIds);
       if (kind === 'swoopCard') {
         const cards = takeCards(state, seat, action.cardIds, false);
         state.removed.push(...cards);
-        emit(state, { type: 'play', seat, cards, text: `played ${describe(cards)}` });
+        emit(state, { type: 'play', seat, cards, text: `played ${describe(cards, fromTable)}` });
         doSwoop(state, seat, 'special', cards);
         checkHandEnd(state, seat);
         break;
@@ -318,7 +320,7 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
       if (kind === 'normal') {
         checkMaxFour(state, preview);
         const cards = takeCards(state, seat, action.cardIds, false);
-        emit(state, { type: 'play', seat, cards, text: `played ${describe(cards)}` });
+        emit(state, { type: 'play', seat, cards, text: `played ${describe(cards, fromTable)}` });
         const r = placeOnPile(state, seat, cards);
         if (checkHandEnd(state, seat)) break;
         if (r === 'placed') advance(state);
@@ -329,7 +331,7 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
       if (state.settings.maxFourMatching && preview.length > 4) throw new EngineError('max_four', 'No more than four matching cards may be played together.');
       const cards = takeCards(state, seat, action.cardIds, false);
       const n = collectPile(state, seat);
-      emit(state, { type: 'collect', seat, cards, collectedCount: n, text: `played ${describe(cards)} and collected ${n} cards` });
+      emit(state, { type: 'collect', seat, cards, collectedCount: n, text: `played ${describe(cards, fromTable)} and collected ${plural(n, 'card')}` });
       afterNewPileStart(state, seat, cards, true);
       break;
     }
@@ -355,7 +357,7 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
         enterAddOrAdvance(state, seat, card.rank);
       } else {
         const n = collectPile(state, seat);
-        emit(state, { type: 'collect', seat, cards: [card], collectedCount: n, text: `Mystery card was higher - collected ${n} cards` });
+        emit(state, { type: 'collect', seat, cards: [card], collectedCount: n, text: `Mystery card was higher - collected ${plural(n, 'card')}` });
         afterNewPileStart(state, seat, [card], false);
       }
       break;
@@ -365,8 +367,9 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
       const preview = takeCards(state, seat, action.cardIds, true);
       if (preview[0].rank !== state.addRank) throw new EngineError('wrong_rank', `Only ${rankName(state.addRank)}s can be added.`);
       checkMaxFour(state, preview);
+      const fromTable = countFromTable(state, seat, action.cardIds);
       const cards = takeCards(state, seat, action.cardIds, false);
-      emit(state, { type: 'add', seat, cards, text: `added ${describe(cards)}` });
+      emit(state, { type: 'add', seat, cards, text: `added ${describe(cards, fromTable)}` });
       const r = placeOnPile(state, seat, cards);
       if (checkHandEnd(state, seat)) break;
       if (r === 'placed') advance(state);
@@ -420,9 +423,19 @@ function enterAddOrAdvance(state: GameState, seat: number, rank: Rank): void {
   }
 }
 
-function describe(cards: Card[]): string {
+function describe(cards: Card[], fromTable = 0): string {
   const name = rankName(cards[0].rank);
-  return cards.length === 1 ? `a ${name}` : `${cards.length} ${name}s`;
+  const what = cards.length === 1 ? `${/^[A8]/.test(name) ? 'an' : 'a'} ${name}` : `${cards.length} ${name}s`;
+  if (!fromTable) return what;
+  if (fromTable === cards.length) return `${what} from the table`;
+  return `${what} (${fromTable} from the table)`;
+}
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** How many of these card ids are this seat's face-up table cards (checked before the cards are taken). */
+function countFromTable(state: GameState, seat: number, ids: string[]): number {
+  const p = state.players[seat];
+  return ids.filter((id) => p.table.some((t) => t.faceUp?.id === id)).length;
 }
 
 /** Continue to the next hand (after handOver). */
