@@ -1,7 +1,10 @@
 import { useState } from 'react';
+import type React from 'react';
 import { AVATARS } from '../../shared/protocol';
 import type { GameSettings } from '../../shared/types';
 import { RuleSettings } from '../components/Panels';
+import { Modal } from '../components/Overlays';
+import { useInstall, type InstallPlatform } from '../lib/install';
 
 declare const __STATIC__: boolean;
 
@@ -9,6 +12,12 @@ export function Menu({ canResumeSolo, canResumeMp, onSolo, onHost, onJoin, onRes
   canResumeSolo: boolean; canResumeMp: boolean; onSolo: () => void; onHost: () => void; onJoin: () => void;
   onResume: () => void; onRules: () => void; onTutorial: () => void; onSettings: () => void; onStats: () => void;
 }) {
+  const install = useInstall();
+  const [howTo, setHowTo] = useState(false);
+  async function onInstall() {
+    if (install.canPrompt) { await install.prompt(); return; }
+    setHowTo(true);
+  }
   return (
     <div className="screen menu">
       <div className="menu-hero">
@@ -35,7 +44,14 @@ export function Menu({ canResumeSolo, canResumeMp, onSolo, onHost, onJoin, onRes
           <button className="btn ghost" onClick={onSettings}>Settings</button>
           <button className="btn ghost" onClick={onStats}>Statistics</button>
         </div>
+        {install.show && <button className="btn ghost install-btn" onClick={() => void onInstall()}>📲 Add to Home Screen</button>}
       </nav>
+      {howTo && (
+        <Modal title="Add to Home Screen" onClose={() => setHowTo(false)}>
+          <InstallSteps platform={install.platform} />
+          <button className="btn primary full" onClick={() => setHowTo(false)}>Got it</button>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -97,6 +113,39 @@ export function HostJoin({ mode, name, avatar, initialCode, onName, onAvatar, on
         {!connected && <p className="muted">Connecting to server…</p>}
         <button className="btn primary big full" type="submit" disabled={!valid || busy}>{busy ? 'Please wait…' : mode === 'host' ? 'Create Room' : 'Join Room'}</button>
       </form>
+    </div>
+  );
+}
+
+const SHARE_ICON = <span className="share-ico" aria-label="Share icon">⬆︎</span>;
+
+export function InstallSteps({ platform }: { platform: InstallPlatform }) {
+  let steps: React.ReactNode[];
+  let note: string | null = 'Swoop then opens full screen, like a regular app.';
+  switch (platform) {
+    case 'ios-safari':
+      steps = [<>Tap the <b>Share</b> button {SHARE_ICON} in Safari's toolbar (bottom of the screen, or top on iPad).</>,
+        <>Scroll down and tap <b>Add to Home Screen</b>.</>, <>Tap <b>Add</b>.</>];
+      break;
+    case 'ios-chrome':
+      steps = [<>Tap the <b>Share</b> button {SHARE_ICON} at the right end of the address bar.</>,
+        <>Tap <b>Add to Home Screen</b>. If you don't see it, tap <b>More</b> first and scroll.</>, <>Tap <b>Add</b>.</>];
+      break;
+    case 'ios-other':
+      steps = [<>Open this page in <b>Safari</b> or <b>Chrome</b>. This browser can't add pages to the home screen.</>,
+        <>Then tap <b>Share</b> {SHARE_ICON} and choose <b>Add to Home Screen</b>.</>];
+      break;
+    case 'android':
+      steps = [<>Tap the browser menu <b>⋮</b> (top right).</>, <>Tap <b>Add to Home screen</b> or <b>Install app</b>.</>, <>Tap <b>Install</b> or <b>Add</b>.</>];
+      break;
+    default:
+      steps = [<>Look for the install icon at the right end of the address bar, or open the browser menu.</>, <>Choose <b>Install Swoop</b> or <b>Add to Home Screen</b>.</>];
+      note = null;
+  }
+  return (
+    <div className="install-steps">
+      <ol>{steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+      {note && <p className="muted">{note}</p>}
     </div>
   );
 }

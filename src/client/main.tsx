@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles.css';
+import './lib/install'; // start listening for the install prompt before the menu mounts
 
 declare const __STATIC__: boolean;
 

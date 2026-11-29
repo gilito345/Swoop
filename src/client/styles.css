@@ -418,3 +418,9 @@ small, .muted { color: var(--muted); }
 .hand-more.right { right: 2px; --nudge: 3px; }
 @keyframes moreNudge { 0%, 100% { translate: 0 0; } 50% { translate: var(--nudge) 0; } }
 @media (prefers-reduced-motion: reduce) { .hand-more { animation: none; } }
+
+/* ---------- add to home screen ---------- */
+.install-btn { justify-self: center; margin-top: 4px; }
+.install-steps ol { margin: 0 0 10px; padding-left: 1.3em; line-height: 1.55; }
+.install-steps li + li { margin-top: 6px; }
+.share-ico { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border: 1.5px solid currentColor; border-radius: 5px; font-size: .8em; vertical-align: -.15em; }
