@@ -1,7 +1,12 @@
 :root {
+  --felt-hi: #146141;
   --felt: #0f4d33;
   --felt-dark: #0a3824;
   --felt-deep: #062417;
+  --modal-a: #11402b;
+  --modal-b: #0a2d1e;
+  --panel-solid: rgba(8, 26, 19, .95);
+  --panel-solid-2: rgba(6, 30, 20, .88);
   --gold: #d8b45a;
   --gold-soft: #f0d891;
   --cream: #f7f0dc;
@@ -23,6 +28,11 @@
   --radius: 14px;
   color-scheme: dark;
 }
+/* ---------- felt colours (Settings → Table felt) ---------- */
+[data-felt="soft"] { --felt-hi: #33503f; --felt: #2a4436; --felt-dark: #21362b; --felt-deep: #16251d; --panel: rgba(14, 26, 20, .62); --modal-a: #2a4436; --modal-b: #1c2e24; --panel-solid: rgba(18, 30, 24, .95); --panel-solid-2: rgba(18, 30, 24, .88); }
+[data-felt="blue"] { --felt-hi: #22476b; --felt: #1a3a59; --felt-dark: #132c45; --felt-deep: #0b1c2e; --panel: rgba(6, 16, 30, .62); --modal-a: #1a3a59; --modal-b: #10243a; --panel-solid: rgba(9, 20, 34, .95); --panel-solid-2: rgba(9, 20, 34, .88); }
+[data-felt="slate"] { --felt-hi: #3b4149; --felt: #30353c; --felt-dark: #25292f; --felt-deep: #17191d; --panel: rgba(12, 13, 16, .62); --modal-a: #30353c; --modal-b: #202328; --panel-solid: rgba(20, 22, 26, .95); --panel-solid-2: rgba(20, 22, 26, .88); }
+[data-felt="wine"] { --felt-hi: #5a2633; --felt: #4a1f2a; --felt-dark: #391820; --felt-deep: #240e14; --panel: rgba(26, 8, 12, .62); --modal-a: #4a1f2a; --modal-b: #30131b; --panel-solid: rgba(32, 12, 17, .95); --panel-solid-2: rgba(32, 12, 17, .88); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { height: 100%; margin: 0; }
 html, body { overflow: hidden; overscroll-behavior: none; } /* the page never scrolls or bounces; .app scrolls only when needed */
@@ -30,7 +40,7 @@ html { background: var(--felt-deep); }
 body {
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   color: var(--text);
-  background: radial-gradient(ellipse at 50% 40%, #146141 0%, var(--felt) 38%, var(--felt-dark) 72%, var(--felt-deep) 100%) fixed;
+  background: radial-gradient(ellipse at 50% 40%, var(--felt-hi) 0%, var(--felt) 38%, var(--felt-dark) 72%, var(--felt-deep) 100%) fixed;
   overscroll-behavior: none;
   -webkit-user-select: none; user-select: none;
   -webkit-text-size-adjust: 100%;
@@ -294,7 +304,7 @@ small, .muted { color: var(--muted); }
 /* ---------- modals / drawers ---------- */
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 60; padding: 12px; animation: fade calc(.2s * var(--spd)) both; backdrop-filter: blur(3px); }
 @keyframes fade { from { opacity: 0; } }
-.modal { width: min(100%, 460px); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; background: linear-gradient(180deg, #11402b, #0a2d1e); border: 1px solid var(--gold); border-radius: 18px; padding: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: modalIn calc(.3s * var(--spd)) cubic-bezier(.2,1.2,.4,1) both; -webkit-user-select: text; user-select: text; }
+.modal { width: min(100%, 460px); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; background: linear-gradient(180deg, var(--modal-a), var(--modal-b)); border: 1px solid var(--gold); border-radius: 18px; padding: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: modalIn calc(.3s * var(--spd)) cubic-bezier(.2,1.2,.4,1) both; -webkit-user-select: text; user-select: text; }
 .modal.wide { width: min(100%, 720px); }
 .modal.small { width: min(100%, 380px); }
 .modal-head h2 { margin: 0; }
@@ -386,7 +396,7 @@ small, .muted { color: var(--muted); }
 /* ---------------------------------------------------------------- tutorial */
 /* Slim coach bar floating over the top of the table (where the opposite player sits). */
 .coach { position: fixed; z-index: 30; top: calc(env(safe-area-inset-top) + 50px); left: 50%; transform: translateX(-50%); width: min(calc(100vw - 16px), 640px);
-  padding: 8px 10px; border-radius: 14px; background: rgba(8, 26, 19, .95); border: 1px solid var(--gold); box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  padding: 8px 10px; border-radius: 14px; background: var(--panel-solid); border: 1px solid var(--gold); box-shadow: 0 8px 24px rgba(0,0,0,.45);
   max-height: 32vh; max-height: 32dvh; overflow-y: auto; font-size: .86rem; line-height: 1.35; }
 .coach p { margin: 0 0 4px; }
 .coach-head { display: flex; align-items: center; gap: 8px; }
@@ -411,7 +421,7 @@ small, .muted { color: var(--muted); }
 /* Arrows at the edges of the hand when cards are scrolled out of view. */
 .hand-wrap { position: relative; min-width: 0; }
 .hand-more { position: absolute; top: 50%; transform: translateY(-50%); z-index: 6; width: 34px; height: 54px; border-radius: 12px;
-  border: 1px solid var(--gold); background: rgba(6, 30, 20, .88); color: var(--gold-soft); font-size: 1.9rem; line-height: 1;
+  border: 1px solid var(--gold); background: var(--panel-solid-2); color: var(--gold-soft); font-size: 1.9rem; line-height: 1;
   display: grid; place-items: center; padding: 0 0 4px; box-shadow: 0 4px 14px rgba(0,0,0,.5); cursor: pointer;
   animation: moreNudge 1.6s ease-in-out infinite; }
 .hand-more.left { left: 2px; --nudge: -3px; }
@@ -424,3 +434,9 @@ small, .muted { color: var(--muted); }
 .install-steps ol { margin: 0 0 10px; padding-left: 1.3em; line-height: 1.55; }
 .install-steps li + li { margin-top: 6px; }
 .share-ico { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border: 1.5px solid currentColor; border-radius: 5px; font-size: .8em; vertical-align: -.15em; }
+
+.felt-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.felt-pick button { display: grid; justify-items: center; gap: 4px; background: none; border: 0; padding: 2px; cursor: pointer; color: var(--muted); font-size: .72rem; font-weight: 600; }
+.felt-pick .sw { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255,255,255,.18); }
+.felt-pick button.on { color: var(--gold-soft); }
+.felt-pick button.on .sw { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(216,180,90,.35); }

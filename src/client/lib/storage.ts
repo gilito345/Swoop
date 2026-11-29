@@ -14,6 +14,14 @@ function write(key: string, v: unknown) {
   try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage full / private mode */ }
 }
 
+export type FeltColor = 'classic' | 'soft' | 'blue' | 'slate' | 'wine';
+export const FELTS: { id: FeltColor; name: string; swatch: string; theme: string }[] = [
+  { id: 'classic', name: 'Classic', swatch: '#0f4d33', theme: '#0a3824' },
+  { id: 'soft', name: 'Sage', swatch: '#2a4436', theme: '#21362b' },
+  { id: 'blue', name: 'Navy', swatch: '#1a3a59', theme: '#132c45' },
+  { id: 'slate', name: 'Slate', swatch: '#30353c', theme: '#25292f' },
+  { id: 'wine', name: 'Wine', swatch: '#4a1f2a', theme: '#391820' }
+];
 export type AnimSpeed = 'off' | 'fast' | 'normal' | 'slow';
 export interface Prefs {
   name: string;
@@ -28,10 +36,11 @@ export interface Prefs {
   tutorialOffered: boolean;
   /** Colour-blind mode: adds shape cues (dashed / star / double ring) to the colour hints. */
   colorBlind: boolean;
+  felt: FeltColor;
 }
 export const DEFAULT_PREFS: Prefs = {
   name: '', avatar: '🦊', sound: true, animSpeed: 'normal', showChat: true, mutedPlayers: [],
-  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false
+  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false, felt: 'classic'
 };
 export const loadPrefs = () => {
   const p = read<Prefs>('swoop.prefs', DEFAULT_PREFS);

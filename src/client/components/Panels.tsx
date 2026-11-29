@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { QUICK_MESSAGES, REACTIONS, type ChatMessage } from '../../shared/protocol';
 import type { GameSettings } from '../../shared/types';
-import type { Prefs, Stats } from '../lib/storage';
+import { FELTS, type Prefs, type Stats } from '../lib/storage';
 import { Modal } from './Overlays';
 
 export function RuleSettings({ value, onChange, disabled, multiplayer }: {
@@ -77,6 +77,16 @@ export function PersonalSettings({ prefs, onChange }: { prefs: Prefs; onChange: 
         <input type="checkbox" checked={prefs.showChat} onChange={(e) => onChange({ showChat: e.target.checked })} />
         <span className="switch" aria-hidden />
       </label>
+      <div className="setting">
+        <span><b>Table felt</b><small>Softer colours are easier on the eyes in long sessions</small></span>
+        <div className="felt-pick" role="radiogroup" aria-label="Table felt">
+          {FELTS.map((f) => (
+            <button key={f.id} type="button" role="radio" aria-checked={prefs.felt === f.id} className={prefs.felt === f.id ? 'on' : ''} onClick={() => onChange({ felt: f.id })}>
+              <span className="sw" style={{ background: f.swatch }} />{f.name}
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="setting toggle">
         <span><b>Colour-blind mode</b><small>Adds shapes to the card hints: solid ring = play, dashed outline = collect pile, ★ badge = Swoop</small></span>
         <input type="checkbox" checked={prefs.colorBlind} onChange={(e) => onChange({ colorBlind: e.target.checked })} />

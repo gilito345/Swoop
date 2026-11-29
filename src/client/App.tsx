@@ -5,7 +5,7 @@ import { ChatPanel, ConfirmButton, PersonalSettings, ReactionBubbles, RuleSettin
 import { newSoloGame, remoteController, SPEED_FACTOR, useRemote, useSoloGame } from './lib/controllers';
 import { setSoundEnabled } from './lib/sound';
 import {
-  clearSolo, EMPTY_STATS, loadPrefs, loadSession, loadSolo, loadStats, recordProgress, savePrefs, saveSolo, saveStats, type Prefs, type SoloSave
+  clearSolo, EMPTY_STATS, FELTS, loadPrefs, loadSession, loadSolo, loadStats, recordProgress, savePrefs, saveSolo, saveStats, type Prefs, type SoloSave
 } from './lib/storage';
 import { HostJoin, Menu, SoloSetup } from './screens/Menu';
 import { InviteBox, Lobby } from './screens/Lobby';
@@ -23,6 +23,11 @@ export default function App() {
   useEffect(() => { setSoundEnabled(prefs.sound); }, [prefs.sound]);
   useEffect(() => { document.documentElement.style.setProperty('--spd', String(SPEED_FACTOR[prefs.animSpeed])); }, [prefs.animSpeed]);
   useEffect(() => { document.documentElement.toggleAttribute('data-cb', prefs.colorBlind); }, [prefs.colorBlind]);
+  useEffect(() => {
+    const f = FELTS.find((x) => x.id === prefs.felt) ?? FELTS[0];
+    if (f.id === 'classic') document.documentElement.removeAttribute('data-felt'); else document.documentElement.setAttribute('data-felt', f.id);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', f.theme);
+  }, [prefs.felt]);
 
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const roomParam = params.get('room')?.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) ?? '';
