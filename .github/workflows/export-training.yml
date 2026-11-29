@@ -31,7 +31,7 @@ jobs:
         run: node scripts/export-training.mjs training-export.json
       - name: Summarise
         run: |
-          node scripts/analyze-training.mjs training-export.json --max-avg "${{ inputs.max_avg }}" --min-hands "${{ inputs.min_hands }}" > report.md
+          node scripts/analyze-training.mjs training-export.json --max-avg "${{ inputs.max_avg }}" --min-hands "${{ inputs.min_hands }}" --json dashboard > report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -39,4 +39,5 @@ jobs:
           path: |
             training-export.json
             report.md
+            dashboard/*.json
           retention-days: 7

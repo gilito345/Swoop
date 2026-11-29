@@ -5,12 +5,15 @@
 //   node scripts/analyze-training.mjs swoop_moves.csv swoop_hands.csv  (CSV exports from the Supabase dashboard)
 // Options: --min-hands 3 --max-avg 20   A "good player" has at least min-hands recorded hands and averages at
 //          most max-avg points per hand. A move also counts as good if the player went on to win that hand.
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args.splice(i, 2)[1]) : def; };
 const MIN_HANDS = opt('min-hands', 3);
 const MAX_AVG = opt('max-avg', 20);
+// --json <dir>: also write the tables as JSON files ({rows, meta}) for the tracking dashboard.
+const jsonDir = (() => { const i = args.indexOf('--json'); return i >= 0 ? args.splice(i, 2)[1] : null; })();
 if (!args.length) { console.error('Usage: node scripts/analyze-training.mjs <export.json> | <moves.csv> <hands.csv>'); process.exit(2); }
 
 // ---------------------------------------------------------------- load
@@ -106,4 +109,35 @@ for (const [c, e] of [...cats].sort((a, b) => b[1].n - a[1].n)) console.log(`| $
 console.log(`\n## Biggest disagreements (good players)\n\nThe AI thought the human's move was worst in these. Worth checking whether the human saw something it missed.\n`);
 for (const m of [...goodDis].sort((a, b) => (b.gap ?? 0) - (a.gap ?? 0)).slice(0, 15)) {
   console.log(`- **${m.name}** (hand ${m.hand}${handByKey.get(key(m))?.won ? ', won it' : ''}): played \`${m.human}\`, Super Hard wanted \`${m.ai}\` (gap ${m.gap ?? '?'}). ${situation(m)}`);
+}
+
+// ---------------------------------------------------------------- JSON tables for the dashboard
+if (jsonDir) {
+  mkdirSync(jsonDir, { recursive: true });
+  const code = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+  const meta = (what) => [
+    { label: 'What', value: what },
+    { label: 'Good player', value: `at least ${MIN_HANDS} hands averaging at most ${MAX_AVG} points a hand, or a move in a hand they won` },
+    { label: 'Input', value: 'swoop_moves and swoop_hands tables (Supabase), test records left out' },
+    { label: 'analyze-training.mjs', value: code, type: 'code', lang: 'javascript' }
+  ];
+  const write = (name, rows, what) => writeFileSync(`${jsonDir}/${name}.json`, JSON.stringify({ rows, meta: meta(what) }));
+  const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
+  const latest = [...moves, ...hands].map((x) => x.at).filter(Boolean).sort().at(-1) ?? null;
+  write('summary', [{
+    moves: moves.length, hands: hands.length, players: players.size,
+    good_moves: good.length, good_agreed: good.length - goodDis.length,
+    good_agree_pct: good.length ? round(((good.length - goodDis.length) / good.length) * 100, 0) : null,
+    latest_record: latest
+  }], 'Totals across all recorded moves and hands');
+  write('players', [...players.values()].sort((a, b) => b.hands - a.hands || b.moves - a.moves).map((p) => ({
+    player: p.name, hands: p.hands, wins: p.wins, avg_points: p.hands ? round(p.points / p.hands) : null,
+    moves: p.moves, agree_pct: p.moves ? round((p.agreed / p.moves) * 100, 0) : null, good: goodPlayer(p.name) ? 'yes' : 'no'
+  })), 'One row per player name');
+  write('categories', [...cats].sort((a, b) => b[1].n - a[1].n).map(([c, e]) => ({ category: c, times: e.n, avg_gap: round(e.gap / e.n) })),
+    "How good players' moves differ from Super Hard's choice");
+  write('top', [...goodDis].sort((a, b) => (b.gap ?? 0) - (a.gap ?? 0)).slice(0, 25).map((m, i) => ({
+    rank: i + 1, player: m.name, hand: m.hand, won_hand: handByKey.get(key(m))?.won ? 'yes' : 'no', played: m.human, super_hard: m.ai,
+    gap: m.gap, situation: situation(m), at: m.at ?? null
+  })), "Good players' moves Super Hard disliked most (largest score gap)");
 }

@@ -11,3 +11,4 @@ supabase/.temp
 supabase/.branches
 training-export.json
 report.md
+dashboard/
