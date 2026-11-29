@@ -11,7 +11,7 @@ import { applyAppearance, onSystemDarkChange } from './lib/appearance';
 import { HostJoin, Menu, SoloSetup } from './screens/Menu';
 import { InviteBox, Lobby } from './screens/Lobby';
 import { Tutorial } from './screens/Tutorial';
-import { DIFFICULTY_NAMES } from './lib/difficulty';
+import { difficultyName, setLang, t, tServer } from './lib/i18n';
 
 declare const __STATIC__: boolean;
 
@@ -20,6 +20,7 @@ type ModalKind = 'rules' | 'settings' | 'stats' | 'pause' | 'gameMenu' | 'leave'
 
 export default function App() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
+  setLang(prefs.lang); // before anything renders, so every t() below uses the chosen language
   const setPrefs = useCallback((p: Partial<Prefs>) => setPrefsState((cur) => { const n = { ...cur, ...p }; savePrefs(n); return n; }), []);
   useEffect(() => { setSoundEnabled(prefs.sound); }, [prefs.sound]);
   useEffect(() => { document.documentElement.style.setProperty('--spd', String(SPEED_FACTOR[prefs.animSpeed])); }, [prefs.animSpeed]);
@@ -40,7 +41,7 @@ export default function App() {
   });
   const [modal, setModal] = useState<ModalKind>(null);
   const [toastMsg, setToastMsg] = useState<{ id: number; text: string } | null>(null);
-  const toast = useCallback((text: string) => setToastMsg({ id: Date.now(), text }), []);
+  const toast = useCallback((text: string) => setToastMsg({ id: Date.now(), text: tServer(text) }), []);
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(null), 2600); return () => clearTimeout(t); }, [toastMsg]);
 
   // ---------------------------------------------------------------- solo
@@ -100,12 +101,12 @@ export default function App() {
     setPrefs({ name: prefs.name.trim() });
     const r = screen === 'host' ? await remote.create(prefs.name.trim(), prefs.avatar) : await remote.join(code, prefs.name.trim(), prefs.avatar);
     setBusy(false);
-    if (!r.ok) toast(r.error ?? 'Could not connect');
+    if (!r.ok) toast(r.error ?? t('Could not connect'));
     else setScreen('mp');
   }
 
   const startSolo = () => {
-    const s = newSoloGame(prefs.soloSettings, prefs.name.trim() || 'You');
+    const s = newSoloGame(prefs.soloSettings, prefs.name.trim() || t('You'));
     saveSolo(s); // persist immediately so pausing before the first move still resumes
     setSoloSave(s);
     setScreen('solo');
@@ -126,7 +127,7 @@ export default function App() {
         setMpEnabled(true);
         const r = await remote.resume(sess.code, sess.token);
         if (r.ok) { setScreen('mp'); return; }
-        toast(r.error ?? 'Could not rejoin that room.');
+        toast(r.error ?? t('Could not rejoin that room.'));
       }
     }
     const s = loadSolo();
@@ -138,43 +139,43 @@ export default function App() {
   const modals = (
     <>
       {modal === 'tutorialOffer' && (
-        <Modal title="New to Swoop?" onClose={() => setModal(null)}>
-          <p className="offer-text">Want a quick walkthrough first? The tutorial teaches every rule in a few minutes, using practice hands on the real table.</p>
+        <Modal title={t('New to Swoop?')} onClose={() => setModal(null)}>
+          <p className="offer-text">{t('Want a quick walkthrough first? The tutorial teaches every rule in a few minutes, using practice hands on the real table.')}</p>
           <div className="stack">
-            <button className="btn primary big" onClick={() => openTutorial('deal')}>Show me how to play</button>
-            <button className="btn big" onClick={() => { setModal(null); startSolo(); }}>Skip, deal the cards</button>
+            <button className="btn primary big" onClick={() => openTutorial('deal')}>{t('Show me how to play')}</button>
+            <button className="btn big" onClick={() => { setModal(null); startSolo(); }}>{t('Skip, deal the cards')}</button>
           </div>
-          <p className="muted tiny-text">You can open the tutorial any time from the main menu.</p>
+          <p className="muted tiny-text">{t('You can open the tutorial any time from the main menu.')}</p>
         </Modal>
       )}
-      {modal === 'rules' && <Modal title="How to play" onClose={closeSub} wide>
-        {screen !== 'mp' && screen !== 'solo' && <button className="btn gold full" onClick={() => openTutorial('setup')}>Try the interactive tutorial</button>}
-        <RulesContent />{remote.room && screen === 'mp' && <><h4>This room's rules</h4><RuleSettings value={remote.room.settings} multiplayer disabled /></>}</Modal>}
+      {modal === 'rules' && <Modal title={t('How to play')} onClose={closeSub} wide>
+        {screen !== 'mp' && screen !== 'solo' && <button className="btn gold full" onClick={() => openTutorial('setup')}>{t('Try the interactive tutorial')}</button>}
+        <RulesContent />{remote.room && screen === 'mp' && <><h4>{t("This room's rules")}</h4><RuleSettings value={remote.room.settings} multiplayer disabled /></>}</Modal>}
       {modal === 'settings' && (
-        <Modal title="Settings" onClose={closeSub}>
+        <Modal title={t('Settings')} onClose={closeSub}>
           <PersonalSettings prefs={prefs} onChange={setPrefs} />
-          <p className="muted tiny-text">These personal preferences only affect your device.</p>
-          {returnTo && <button className="btn full" onClick={closeSub}>← Back</button>}
+          <p className="muted tiny-text">{t('These personal preferences only affect your device.')}</p>
+          {returnTo && <button className="btn full" onClick={closeSub}>{t('← Back')}</button>}
         </Modal>
       )}
       {modal === 'gameMenu' && (
-        <Modal title="Menu" onClose={() => setModal(null)}>
+        <Modal title={t('Menu')} onClose={() => setModal(null)}>
           <div className="stack">
-            <button className="btn primary big" onClick={() => setModal(null)}>Back to game</button>
-            <button className="btn big" onClick={() => openFromMenu('settings')}>Settings</button>
-            <button className="btn big" onClick={() => openFromMenu('rules')}>Rules</button>
-            <button className="btn big" onClick={() => openFromMenu('invite')}>Invite</button>
-            <button className="btn big danger" onClick={() => openFromMenu('leave')}>Leave game</button>
+            <button className="btn primary big" onClick={() => setModal(null)}>{t('Back to game')}</button>
+            <button className="btn big" onClick={() => openFromMenu('settings')}>{t('Settings')}</button>
+            <button className="btn big" onClick={() => openFromMenu('rules')}>{t('Rules')}</button>
+            <button className="btn big" onClick={() => openFromMenu('invite')}>{t('Invite')}</button>
+            <button className="btn big danger" onClick={() => openFromMenu('leave')}>{t('Leave game')}</button>
           </div>
-          <p className="muted tiny-text">Online games keep going while this menu is open.</p>
+          <p className="muted tiny-text">{t('Online games keep going while this menu is open.')}</p>
         </Modal>
       )}
-      {modal === 'stats' && <Modal title="Statistics" onClose={() => setModal(null)} wide><StatsView stats={loadStats()} onReset={() => { saveStats(EMPTY_STATS); setModal(null); }} /></Modal>}
-      {modal === 'invite' && remote.room && <Modal title="Invite friends" onClose={closeSub}><InviteBox code={remote.room.code} toast={toast} /><p className="muted">The game has started - only existing players can rejoin this room.</p></Modal>}
+      {modal === 'stats' && <Modal title={t('Statistics')} onClose={() => setModal(null)} wide><StatsView stats={loadStats()} onReset={() => { saveStats(EMPTY_STATS); setModal(null); }} /></Modal>}
+      {modal === 'invite' && remote.room && <Modal title={t('Invite friends')} onClose={closeSub}><InviteBox code={remote.room.code} toast={toast} /><p className="muted">{t('The game has started - only existing players can rejoin this room.')}</p></Modal>}
       {modal === 'leave' && (
-        <Modal title="Leave the game?" onClose={closeSub}>
-          <p>{screen === 'mp' && remote.room?.phase !== 'lobby' ? 'An AI opponent will take over your seat and you will not be able to rejoin.' : 'You will leave this room.'}</p>
-          <div className="row-end"><button className="btn ghost" onClick={closeSub}>Stay</button><button className="btn danger" onClick={leaveMp}>Leave</button></div>
+        <Modal title={t('Leave the game?')} onClose={closeSub}>
+          <p>{screen === 'mp' && remote.room?.phase !== 'lobby' ? t('An AI opponent will take over your seat and you will not be able to rejoin.') : t('You will leave this room.')}</p>
+          <div className="row-end"><button className="btn ghost" onClick={closeSub}>{t('Stay')}</button><button className="btn danger" onClick={leaveMp}>{t('Leave')}</button></div>
         </Modal>
       )}
     </>
@@ -183,7 +184,7 @@ export default function App() {
   if (screen === 'menu') {
     body = <Menu canResumeSolo={!!loadSolo()} canResumeMp={!!loadSession() && !__STATIC__} onSolo={() => setScreen('solo-setup')}
       onHost={() => { setMpEnabled(true); setScreen('host'); }} onJoin={() => { setMpEnabled(true); setScreen('join'); }}
-      onResume={resume} onRules={() => setModal('rules')} onTutorial={() => openTutorial('setup')} onSettings={() => setModal('settings')} onStats={() => setModal('stats')} />;
+      onResume={resume} onRules={() => setModal('rules')} onTutorial={() => openTutorial('setup')} onSettings={() => setModal('settings')} onStats={() => setModal('stats')} onLang={(lang) => setPrefs({ lang })} />;
   } else if (screen === 'solo-setup') {
     body = <SoloSetup settings={prefs.soloSettings} name={prefs.name} avatar={prefs.avatar} onName={(name) => setPrefs({ name })}
       onAvatar={(avatar) => setPrefs({ avatar })} onSettings={(s) => setPrefs({ soloSettings: { ...prefs.soloSettings, ...s } })}
@@ -193,7 +194,7 @@ export default function App() {
       onAvatar={(avatar) => setPrefs({ avatar })} onSubmit={hostOrJoin} onBack={() => setScreen('menu')} busy={busy} connected={remote.connected} />;
   } else if (screen === 'tutorial') {
     body = <Tutorial name={prefs.name.trim()} avatar={prefs.avatar} sortMode={prefs.sortMode} onSortMode={(sortMode) => setPrefs({ sortMode })} toast={toast}
-      finishLabel={tutorialThen === 'deal' ? 'Deal the cards' : 'Play a solo game'}
+      finishLabel={tutorialThen === 'deal' ? t('Deal the cards') : t('Play a solo game')}
       onFinish={() => { setPrefs({ tutorialOffered: true }); if (tutorialThen === 'deal') startSolo(); else setScreen('solo-setup'); }}
       onExit={() => setScreen('menu')} />;
   } else if (screen === 'solo' && solo.controller) {
@@ -203,9 +204,9 @@ export default function App() {
       <Table ctl={ctl} sortMode={prefs.sortMode} onSortMode={(sortMode) => setPrefs({ sortMode })} toast={toast}
         topBar={
           <div className="topbar">
-            <button className="btn ghost tiny tb-side" onClick={() => setModal('rules')}>Rules</button>
-            <span className="tb-title">Hand {v.handNumber} · to {v.settings.endScore} · {DIFFICULTY_NAMES[v.settings.aiDifficulty]} AI</span>
-            <button className="btn ghost tiny tb-side" onClick={() => setModal('pause')} aria-label="Pause">❚❚ Pause</button>
+            <button className="btn ghost tiny tb-side" onClick={() => setModal('rules')}>{t('Rules')}</button>
+            <span className="tb-title">{t('Hand {n} · to {s} · {d} AI', { n: v.handNumber, s: v.settings.endScore, d: difficultyName(v.settings.aiDifficulty) })}</span>
+            <button className="btn ghost tiny tb-side" onClick={() => setModal('pause')} aria-label={t('Pause')}>❚❚ {t('Pause')}</button>
           </div>
         }
         overlay={
@@ -213,18 +214,18 @@ export default function App() {
             {v.phase === 'handOver' && <HandSummary view={v} seats={ctl.seats} mySeat={0} onContinue={solo.continueHand} />}
             {v.phase === 'gameOver' && (
               <GameOver view={v} seats={ctl.seats} mySeat={0} actions={<>
-                <button className="btn ghost" onClick={() => { clearSolo(); setSoloSave(null); setScreen('menu'); }}>Main menu</button>
-                <button className="btn primary" onClick={() => { clearSolo(); startSolo(); }}>Play again</button>
+                <button className="btn ghost" onClick={() => { clearSolo(); setSoloSave(null); setScreen('menu'); }}>{t('Main menu')}</button>
+                <button className="btn primary" onClick={() => { clearSolo(); startSolo(); }}>{t('Play again')}</button>
               </>} />
             )}
             {modal === 'pause' && (
-              <Modal title="Paused" onClose={() => setModal(null)}>
+              <Modal title={t('Paused')} onClose={() => setModal(null)}>
                 <div className="stack">
-                  <button className="btn primary big" onClick={() => setModal(null)}>Resume</button>
-                  <button className="btn big" onClick={() => openFromMenu('settings')}>Settings</button>
-                  <button className="btn big" onClick={() => openFromMenu('rules')}>Rules</button>
-                  <button className="btn big" onClick={() => { setModal(null); setScreen('menu'); toast('Game saved - resume from the menu'); }}>Save & exit to menu</button>
-                  <ConfirmButton label="New game" confirmLabel="Tap again to abandon this game" onConfirm={() => { clearSolo(); setModal(null); startSolo(); }} />
+                  <button className="btn primary big" onClick={() => setModal(null)}>{t('Resume')}</button>
+                  <button className="btn big" onClick={() => openFromMenu('settings')}>{t('Settings')}</button>
+                  <button className="btn big" onClick={() => openFromMenu('rules')}>{t('Rules')}</button>
+                  <button className="btn big" onClick={() => { setModal(null); setScreen('menu'); toast(t('Game saved - resume from the menu')); }}>{t('Save & exit to menu')}</button>
+                  <ConfirmButton label={t('New game')} confirmLabel={t('Tap again to abandon this game')} onConfirm={() => { clearSolo(); setModal(null); startSolo(); }} />
                 </div>
               </Modal>
             )}
@@ -237,8 +238,8 @@ export default function App() {
       body = (
         <div className="screen center-screen">
           <h1 className="logo small">SWOOP</h1>
-          <p>{remote.connected ? 'Rejoining your room…' : 'Connecting to the server…'}</p>
-          <button className="btn" onClick={() => setScreen('menu')}>Back to menu</button>
+          <p>{remote.connected ? t('Rejoining your room…') : t('Connecting to the server…')}</p>
+          <button className="btn" onClick={() => setScreen('menu')}>{t('Back to menu')}</button>
         </div>
       );
     } else if (room.phase === 'lobby') {
@@ -246,7 +247,7 @@ export default function App() {
     } else {
       const ctl = remoteController(remote)!;
       const v = ctl.view;
-      const call = async (ev: string, payload?: unknown) => { const r = await remote.emit(ev, payload); if (!r.ok) toast(r.error ?? 'Error'); };
+      const call = async (ev: string, payload?: unknown) => { const r = await remote.emit(ev, payload); if (!r.ok) toast(r.error ?? t('Error')); };
       const host = room.you.isHost;
       const humansConnected = room.seats.filter((s) => s.kind === 'human' && s.connected).length;
       const votes = room.rematchVotes.filter(Boolean).length;
@@ -256,19 +257,19 @@ export default function App() {
           topBar={
             <div className="topbar">
               <span className="row-gap tb-side">
-                <button className="btn ghost tiny" onClick={() => setModal('rules')}>Rules</button>
+                <button className="btn ghost tiny" onClick={() => setModal('rules')}>{t('Rules')}</button>
               </span>
               <span className="tb-title">
-                <span className={`conn ${remote.connected ? 'on' : 'off'}`} /> Room {room.code} · Hand {v.handNumber} · to {v.settings.endScore}
+                <span className={`conn ${remote.connected ? 'on' : 'off'}`} /> {t('Room {c} · Hand {n} · to {s}', { c: room.code, n: v.handNumber, s: v.settings.endScore })}
               </span>
               <span className="row-gap tb-side right">
-                {prefs.showChat && <button className="btn ghost tiny" onClick={() => { setChatOpen(true); setUnread(0); }}>Chat{unread > 0 && <span className="badge">{unread}</span>}</button>}
-                <button className="btn ghost tiny" onClick={() => setModal('gameMenu')} aria-label="Menu">☰ Menu</button>
+                {prefs.showChat && <button className="btn ghost tiny" onClick={() => { setChatOpen(true); setUnread(0); }}>{t('Chat')}{unread > 0 && <span className="badge">{unread}</span>}</button>}
+                <button className="btn ghost tiny" onClick={() => setModal('gameMenu')} aria-label={t('Menu')}>☰ {t('Menu')}</button>
               </span>
             </div>
           }
           side={<>
-            {!remote.connected && <div className="banner warn floating">Connection lost - reconnecting… your seat and cards are safe.</div>}
+            {!remote.connected && <div className="banner warn floating">{t('Connection lost - reconnecting… your seat and cards are safe.')}</div>}
             {prefs.showChat && <ReactionBubbles messages={remote.chat} mutedSeats={mutedSeats} enabled={prefs.showChat} />}
             <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} messages={remote.chat} enabled={room.settings.chatEnabled}
               mutedSeats={mutedSeats} onSend={(kind, text) => call('chat:send', { kind, text })}
@@ -277,29 +278,29 @@ export default function App() {
                 if (!pid || seat === room.you.seat) return;
                 const muted = prefs.mutedPlayers.includes(pid);
                 setPrefs({ mutedPlayers: muted ? prefs.mutedPlayers.filter((x) => x !== pid) : [...prefs.mutedPlayers, pid] });
-                toast(muted ? `Unmuted ${room.seats[seat].name}` : `Muted ${room.seats[seat].name}`);
+                toast(muted ? t('Unmuted {name}', { name: room.seats[seat].name }) : t('Muted {name}', { name: room.seats[seat].name }));
               }} />
           </>}
           overlay={<>
             {room.phase === 'handOver' && v.handResult && (
               <HandSummary view={v} seats={ctl.seats} mySeat={ctl.mySeat} readyNext={room.readyNext} onContinue={() => call('game:readyNext')}
-                waitingNote={room.readyNext[ctl.mySeat] ? 'Waiting for everyone to review the results.' : undefined} />
+                waitingNote={room.readyNext[ctl.mySeat] ? t('Waiting for everyone to review the results.') : undefined} />
             )}
             {room.phase === 'gameOver' && v.gameResult && (
               <GameOver view={v} seats={ctl.seats} mySeat={ctl.mySeat} actions={<>
-                <button className="btn ghost" onClick={() => setModal('leave')}>Leave room</button>
-                {host && <button className="btn" onClick={() => call('game:toLobby')}>Return to Lobby</button>}
+                <button className="btn ghost" onClick={() => setModal('leave')}>{t('Leave room')}</button>
+                {host && <button className="btn" onClick={() => call('game:toLobby')}>{t('Return to Lobby')}</button>}
                 <button className={`btn ${room.rematchVotes[ctl.mySeat] ? '' : 'primary'}`} onClick={() => call('game:rematchVote', { vote: !room.rematchVotes[ctl.mySeat] })}>
-                  {room.rematchVotes[ctl.mySeat] ? `Voted rematch (${votes}/${humansConnected})` : `Vote rematch (${votes}/${humansConnected})`}
+                  {room.rematchVotes[ctl.mySeat] ? t('Voted rematch ({v}/{n})', { v: votes, n: humansConnected }) : t('Vote rematch ({v}/{n})', { v: votes, n: humansConnected })}
                 </button>
-                {host && <button className="btn gold" onClick={() => call('game:rematch')}>Start rematch now</button>}
+                {host && <button className="btn gold" onClick={() => call('game:rematch')}>{t('Start rematch now')}</button>}
               </>} />
             )}
           </>} />
       );
     }
   } else {
-    body = <div className="screen center-screen"><button className="btn" onClick={() => setScreen('menu')}>Back to menu</button></div>;
+    body = <div className="screen center-screen"><button className="btn" onClick={() => setScreen('menu')}>{t('Back to menu')}</button></div>;
   }
 
   return (

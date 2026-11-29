@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { applyAction, EngineError, viewFor } from '../../shared/engine';
 import type { Action, GameState } from '../../shared/types';
 import { HandSummary, Modal } from '../components/Overlays';
@@ -6,19 +6,19 @@ import { Table } from '../components/Table';
 import type { ActResult, GameController, SeatMeta } from '../lib/controllers';
 import { judge, LESSONS } from '../lib/tutorial';
 
-/** Render a tutorial string: paragraphs separated by blank lines, **bold** spans. */
-function Rich({ text }: { text: string }) {
-  return (
-    <>
-      {text.split('\n\n').map((para, i) => (
-        <p key={i}>
-          {para.split(/(\*\*[^*]+\*\*)/).map((part, j) =>
-            part.startsWith('**') ? <b key={j}>{part.slice(2, -2)}</b> : <Fragment key={j}>{part}</Fragment>)}
-        </p>
-      ))}
-    </>
-  );
-}
+import { Rich as RichRaw } from '../components/Rich';
+import { t, tServer } from '../lib/i18n';
+
+/** Tutorial strings are English keys; translate (engine messages too) and render with **bold**. */
+const Rich = ({ text }: { text: string }) => <RichRaw text={tServer(text)} />;
+
+const RECAP = [
+  'Play cards **equal to or lower** than the top of the Pile. Several of the same rank count as one play.',
+  'Play **higher** and you **collect the Pile**.',
+  '**Four in a row**, a **10** or a **Joker** means **SWOOP**: the Pile is gone and you go again.',
+  'Face-up table cards play like hand cards. **Mystery Cards** are played blind at the start of a turn.',
+  'First to run out of cards scores 0. Everyone else adds up what they hold. **Lowest total wins.**'
+];
 
 const BOTS: [string, string][] = [['Ava', '🦉'], ['Milo', '🐯'], ['Zara', '🐙']];
 
@@ -63,7 +63,7 @@ export function Tutorial({ name, avatar, sortMode, onSortMode, toast, finishLabe
   }, []);
 
   const act = useCallback(async (a: Action): Promise<ActResult> => {
-    if (complete) return { ok: false, error: 'Tap Next to continue.' };
+    if (complete) return { ok: false, error: t('Tap Next to continue.') };
     const before = stateRef.current;
     const after = structuredClone(before);
     try { applyAction(after, 0, a); } catch (e) {
@@ -83,7 +83,7 @@ export function Tutorial({ name, avatar, sortMode, onSortMode, toast, finishLabe
   const ctl: GameController = useMemo(() => ({
     view: viewFor(state, 0),
     seats: [
-      { name: name || 'You', avatar, kind: 'human', connected: true, aiControlled: false, isHost: false } as SeatMeta,
+      { name: name || t('You'), avatar, kind: 'human', connected: true, aiControlled: false, isHost: false } as SeatMeta,
       ...BOTS.map(([n, a]) => ({ name: n, avatar: a, kind: 'ai', connected: true, aiControlled: false, isHost: false } as SeatMeta))
     ],
     mySeat: 0,
@@ -96,71 +96,67 @@ export function Tutorial({ name, avatar, sortMode, onSortMode, toast, finishLabe
     return (
       <div className="screen setup">
         <section className="panel tutorial-done">
-          <h2>You're ready to play!</h2>
-          <p className="muted">Quick recap:</p>
+          <h2>{t("You're ready to play!")}</h2>
+          <p className="muted">{t('Quick recap:')}</p>
           <ul>
-            <li>Play cards <b>equal to or lower</b> than the top of the Pile. Several of the same rank count as one play.</li>
-            <li>Play <b>higher</b> and you <b>collect the Pile</b>.</li>
-            <li><b>Four in a row</b>, a <b>10</b> or a <b>Joker</b> means <b>SWOOP</b>: the Pile is gone and you go again.</li>
-            <li>Face-up table cards play like hand cards. <b>Mystery Cards</b> are played blind at the start of a turn.</li>
-            <li>First to run out of cards scores 0. Everyone else adds up what they hold. <b>Lowest total wins.</b></li>
+            {RECAP.map((r) => <li key={r}><RichRaw inline text={t(r)} /></li>)}
           </ul>
-          <p className="muted">There are a few optional rules (like the "max four matching" limit) under How to Play and on the game setup screen.</p>
+          <p className="muted">{t('There are a few optional rules (like the "max four matching" limit) under How to Play and on the game setup screen.')}</p>
           <div className="stack">
             <button className="btn primary big" onClick={onFinish}>{finishLabel}</button>
-            <button className="btn" onClick={() => { setFinished(false); goTo(0); }}>Replay the tutorial</button>
-            <button className="btn ghost" onClick={onExit}>Back to menu</button>
+            <button className="btn" onClick={() => { setFinished(false); goTo(0); }}>{t('Replay the tutorial')}</button>
+            <button className="btn ghost" onClick={onExit}>{t('Back to menu')}</button>
           </div>
         </section>
       </div>
     );
   }
 
-  const nextLabel = li + 1 < LESSONS.length ? 'Next →' : 'Finish';
+  const nextLabel = li + 1 < LESSONS.length ? t('Next →') : t('Finish');
   // Each lesson opens with its explanation over the table; then a slim bar shows just the task.
   const explain: ReactNode = reading ? (
-    <Modal title={`${li + 1}/${LESSONS.length} · ${lesson.title}`}>
+    <Modal title={`${li + 1}/${LESSONS.length} · ${t(lesson.title)}`}>
       <div className="coach-intro"><Rich text={lesson.intro} /></div>
       <div className="row-end wrap">
         {readingOnly ? (
           <>
-            <button className="btn ghost" onClick={() => setReading(false)}>Look at the table</button>
+            <button className="btn ghost" onClick={() => setReading(false)}>{t('Look at the table')}</button>
             <button className="btn primary" onClick={() => goTo(li + 1)}>{nextLabel}</button>
           </>
         ) : (
-          <button className="btn primary" onClick={() => setReading(false)}>{complete ? 'Close' : 'Got it, let me try'}</button>
+          <button className="btn primary" onClick={() => setReading(false)}>{complete ? t('Close') : t('Got it, let me try')}</button>
         )}
       </div>
     </Modal>
   ) : null;
 
   const coach: ReactNode = reading ? null : (
-    <div className="coach" role="region" aria-label="Tutorial">
+    <div className="coach" role="region" aria-label={t('Tutorial')}>
       <div className="coach-head">
         <span className="coach-step">{li + 1}/{LESSONS.length}</span>
-        <b className="coach-title">{lesson.title}</b>
-        <button className="btn tiny ghost" onClick={() => setReading(true)} aria-label="Show the explanation again">?</button>
+        <b className="coach-title">{t(lesson.title)}</b>
+        <button className="btn tiny ghost" onClick={() => setReading(true)} aria-label={t('Show the explanation again')}>?</button>
       </div>
       {/* One message at a time keeps the bar small: what went wrong, or what to do next, or how it went. */}
       {feedback && !feedback.good ? (
         <div className="coach-feedback retry"><Rich text={feedback.text} /></div>
       ) : !canContinue && step.task ? (
         <div className="coach-task">
-          {feedback?.good && feedback.text && <div className="coach-good-line"><Rich text={`✓ ${feedback.text}`} /></div>}
+          {feedback?.good && feedback.text && <div className="coach-good-line"><RichRaw text={`✓ ${tServer(feedback.text)}`} /></div>}
           <Rich text={step.task} />
         </div>
       ) : readingOnly ? (
-        <div className="coach-task"><p>Have a look around, then tap Next.</p></div>
+        <div className="coach-task"><p>{t('Have a look around, then tap Next.')}</p></div>
       ) : feedback?.good && feedback.text ? (
         <div className="coach-feedback good"><Rich text={feedback.text} /></div>
       ) : null}
       <div className="coach-actions">
-        {li > 0 && <button className="btn tiny ghost" onClick={() => goTo(li - 1)}>← Back</button>}
-        {!readingOnly && <button className="btn tiny ghost" onClick={() => goTo(li)}>Restart</button>}
+        {li > 0 && <button className="btn tiny ghost" onClick={() => goTo(li - 1)}>{t('← Back')}</button>}
+        {!readingOnly && <button className="btn tiny ghost" onClick={() => goTo(li)}>{t('Restart')}</button>}
         <span className="spacer" />
-        {!canContinue && step.solve && <button className="btn tiny" onClick={() => void act(step.solve!(stateRef.current))}>Show me</button>}
+        {!canContinue && step.solve && <button className="btn tiny" onClick={() => void act(step.solve!(stateRef.current))}>{t('Show me')}</button>}
         {canContinue && state.phase === 'playing' && <button className="btn tiny primary" onClick={() => goTo(li + 1)}>{nextLabel}</button>}
-        {canContinue && state.phase !== 'playing' && <button className="btn tiny primary" onClick={() => setShowSummary(true)}>See the scores →</button>}
+        {canContinue && state.phase !== 'playing' && <button className="btn tiny primary" onClick={() => setShowSummary(true)}>{t('See the scores →')}</button>}
       </div>
     </div>
   );
@@ -171,9 +167,9 @@ export function Tutorial({ name, avatar, sortMode, onSortMode, toast, finishLabe
       topBar={
         <>
           <div className="topbar">
-            <button className="btn ghost tiny" onClick={onExit}>✕ Exit</button>
-            <span className="tb-title">Tutorial</span>
-            <button className="btn ghost tiny" onClick={() => goTo(li + 1)}>Skip lesson</button>
+            <button className="btn ghost tiny" onClick={onExit}>{t('✕ Exit')}</button>
+            <span className="tb-title">{t('Tutorial')}</span>
+            <button className="btn ghost tiny" onClick={() => goTo(li + 1)}>{t('Skip lesson')}</button>
           </div>
         </>
       }

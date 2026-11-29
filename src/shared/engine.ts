@@ -312,7 +312,7 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
       if (kind === 'swoopCard') {
         const cards = takeCards(state, seat, action.cardIds, false);
         state.removed.push(...cards);
-        emit(state, { type: 'play', seat, cards, text: `played ${describe(cards, fromTable)}` });
+        emit(state, { type: 'play', seat, cards, fromTable, text: `played ${describe(cards, fromTable)}` });
         doSwoop(state, seat, 'special', cards);
         checkHandEnd(state, seat);
         break;
@@ -320,7 +320,7 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
       if (kind === 'normal') {
         checkMaxFour(state, preview);
         const cards = takeCards(state, seat, action.cardIds, false);
-        emit(state, { type: 'play', seat, cards, text: `played ${describe(cards, fromTable)}` });
+        emit(state, { type: 'play', seat, cards, fromTable, text: `played ${describe(cards, fromTable)}` });
         const r = placeOnPile(state, seat, cards);
         if (checkHandEnd(state, seat)) break;
         if (r === 'placed') advance(state);
@@ -331,7 +331,7 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
       if (state.settings.maxFourMatching && preview.length > 4) throw new EngineError('max_four', 'No more than four matching cards may be played together.');
       const cards = takeCards(state, seat, action.cardIds, false);
       const n = collectPile(state, seat);
-      emit(state, { type: 'collect', seat, cards, collectedCount: n, text: `played ${describe(cards, fromTable)} and collected ${plural(n, 'card')}` });
+      emit(state, { type: 'collect', seat, cards, collectedCount: n, fromTable, text: `played ${describe(cards, fromTable)} and collected ${plural(n, 'card')}` });
       afterNewPileStart(state, seat, cards, true);
       break;
     }
@@ -369,7 +369,7 @@ export function applyAction(state: GameState, seat: number, action: Action): voi
       checkMaxFour(state, preview);
       const fromTable = countFromTable(state, seat, action.cardIds);
       const cards = takeCards(state, seat, action.cardIds, false);
-      emit(state, { type: 'add', seat, cards, text: `added ${describe(cards, fromTable)}` });
+      emit(state, { type: 'add', seat, cards, fromTable, text: `added ${describe(cards, fromTable)}` });
       const r = placeOnPile(state, seat, cards);
       if (checkHandEnd(state, seat)) break;
       if (r === 'placed') advance(state);

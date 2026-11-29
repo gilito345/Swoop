@@ -60,6 +60,8 @@ export interface GameEvent {
   /** For swoops: 'four' (four of a kind) or 'special' (10 / Joker). */
   swoopKind?: 'four' | 'special';
   collectedCount?: number;
+  /** How many of the played cards came from the player's face-up table cards. */
+  fromTable?: number;
   text: string;
 }
 

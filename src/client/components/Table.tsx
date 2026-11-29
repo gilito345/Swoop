@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { cardPoints, classifyForView, isSwoopCard, rankName, rankOrder } from '../../shared/engine';
+import { cardPoints, classifyForView, isSwoopCard, rankOrder } from '../../shared/engine';
+import { eventLine, rankWord, t, tn } from '../lib/i18n';
 import type { Card as CardT, GameEvent } from '../../shared/types';
 import type { GameController } from '../lib/controllers';
 import { sfx } from '../lib/sound';
 import { Card, type CardTone } from './Card';
+import { Rich } from './Rich';
 
 type Pos = 'bottom' | 'left' | 'top' | 'right';
 const POS: Pos[] = ['bottom', 'left', 'top', 'right'];
@@ -56,7 +58,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
     wasMyTurn.current = myTurn;
 
     function handleEvent(e: GameEvent, before: CardT[]) {
-      const name = seats[e.seat]?.name ?? `Seat ${e.seat + 1}`;
+      const name = seats[e.seat]?.name ?? t('Seat {n}', { n: e.seat + 1 });
       switch (e.type) {
         case 'deal': setDealKey((k) => k + 1); break;
         case 'play': case 'add': sfx.play(); break;
@@ -65,7 +67,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
           sfx.swoop();
           const cards = [...before, ...(e.cards ?? [])].filter((c, i, a) => a.findIndex((x) => x.id === c.id) === i);
           addFx({ id: e.id, kind: 'swoop', cards });
-          setBanner({ id: e.id, text: 'SWOOP!', sub: `${name} ${e.swoopKind === 'four' ? 'made four of a kind' : `played a ${rankName(e.cards![0].rank)}`}` });
+          setBanner({ id: e.id, text: 'SWOOP!', sub: e.swoopKind === 'four' ? t('{name} made four of a kind', { name }) : t('{name} played a {rank}', { name, rank: rankWord(e.cards![0].rank) }) });
           pileBefore = [];
           break;
         }
@@ -127,7 +129,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
 
   function tapCard(c: CardT) {
     if (!myTurn || busy) return;
-    if (addPhase && c.rank !== view.addRank) { toast(`Only ${rankName(view.addRank!)}s can be added now.`); return; }
+    if (addPhase && c.rank !== view.addRank) { toast(t('Only {0} can be added now.', { 0: rankWord(view.addRank!, 2) })); return; }
     sfx.select();
     setMystery(null);
     setSelected((sel) => {
@@ -164,7 +166,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
   function tapMystery(slot: number) {
     if (!myTurn || busy || addPhase) return;
     if (!me.table[slot].mysteryAvailable) {
-      toast(me.table[slot].faceUp ? 'Play the face-up card first to uncover this Mystery Card.' : 'This Mystery Card was uncovered this turn - play it next turn.');
+      toast(me.table[slot].faceUp ? t('Play the face-up card first to uncover this Mystery Card.') : t('This Mystery Card was uncovered this turn - play it next turn.'));
       return;
     }
     sfx.select();
@@ -176,7 +178,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
     setBusy(true);
     const r = await ctl.act(a);
     setBusy(false);
-    if (!r.ok) { sfx.error(); toast(r.error ?? 'That move is not allowed.'); }
+    if (!r.ok) { sfx.error(); toast(r.error ?? t('That move is not allowed.')); }
     return r;
   }
 
@@ -189,7 +191,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
 
   function playSelected() {
     if (!selCards.length) return;
-    if (maxFourBlocked) { toast('No more than four matching cards together (house rule).'); return; }
+    if (maxFourBlocked) { toast(t('No more than four matching cards together (house rule).')); return; }
     if (addPhase) { void send({ type: 'add', cardIds: selected }); return; }
     if (kind === 'collect') { setConfirm({ ids: selected }); return; }
     void send({ type: 'play', cardIds: selected });
@@ -219,21 +221,21 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
           <div className="opp-info">
             <div className="opp-name">
               {meta?.name}
-              {view.dealer === seat && <span key={`d${view.handNumber}`} className="dealer-chip" title="Dealer">D</span>}
+              {view.dealer === seat && <span key={`d${view.handNumber}`} className="dealer-chip" title={t('Dealer')}>{t('D')}</span>}
             </div>
             <div className="opp-sub">
-              <span key={view.scores[seat]} className="score-pop">{view.scores[seat]} pts</span>
+              <span key={view.scores[seat]} className="score-pop">{t('{n} pts', { n: view.scores[seat] })}</span>
               {ctl.multiplayer && meta?.kind === 'human' && (
-                <span className={`conn ${meta.connected ? 'on' : 'off'}`} title={meta.connected ? 'Connected' : 'Disconnected'} />
+                <span className={`conn ${meta.connected ? 'on' : 'off'}`} title={meta.connected ? t('Connected') : t('Disconnected')} />
               )}
-              {meta?.aiControlled && <span className="tag">AI covering</span>}
-              {meta?.kind === 'ai' && <span className="tag">AI</span>}
+              {meta?.aiControlled && <span className="tag">{t('AI covering')}</span>}
+              {meta?.kind === 'ai' && <span className="tag">{t('AI')}</span>}
             </div>
           </div>
           {active && secsLeft != null && <span className="timer">{secsLeft}</span>}
         </div>
         <div className="opp-cards">
-          <span className="hand-count" title="Cards in hand"><span className="mini-back" />{p.handCount}</span>
+          <span className="hand-count" title={t('Cards in hand')}><span className="mini-back" />{p.handCount}</span>
           <div className="opp-table">
             {p.table.map((t, i) => (
               <div className="slot-mini" key={i}>
@@ -245,7 +247,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
           </div>
         </div>
         {isHost && ctl.multiplayer && meta?.kind === 'human' && !meta.connected && !meta.aiControlled && onReplaceWithAI && (
-          <button className="btn tiny" onClick={() => onReplaceWithAI(seat)}>Replace with AI</button>
+          <button className="btn tiny" onClick={() => onReplaceWithAI(seat)}>{t('Replace with AI')}</button>
         )}
       </div>
     );
@@ -297,12 +299,12 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
 
         <div className="center">
           <div className="pile-meta">
-            <span>Pile <b>{view.pile.length}</b></span>
-            {view.run > 1 && <span className={`run run-${view.run}`}>{view.run}× {rankName(top!.rank)}</span>}
-            {view.pile.length > 0 && <span className="muted">{pilePts} pts</span>}
+            <span>{t('Pile')} <b>{view.pile.length}</b></span>
+            {view.run > 1 && <span className={`run run-${view.run}`}>{view.run}× {rankWord(top!.rank)}</span>}
+            {view.pile.length > 0 && <span className="muted">{t('{n} pts', { n: pilePts })}</span>}
           </div>
-          <div className={`pile ${view.pile.length === 0 ? 'empty' : ''}`} aria-label={`Pile with ${view.pile.length} cards`}>
-            {view.pile.length === 0 && <span className="pile-empty-label">Empty pile<br /><small>any card</small></span>}
+          <div className={`pile ${view.pile.length === 0 ? 'empty' : ''}`} aria-label={tn(view.pile.length, 'Pile with {n} card', 'Pile with {n} cards')}>
+            {view.pile.length === 0 && <span className="pile-empty-label">{t('Empty pile')}<br /><small>{t('any card')}</small></span>}
             {view.pile.slice(-6).map((c, i, arr) => (
               <Card key={c.id} card={c} size="lg" className={`pile-card ${c.id === revealed ? 'reveal-flip' : 'card-in'}`}
                 style={{ ['--i' as string]: i - arr.length + 1, zIndex: i } as React.CSSProperties} />
@@ -316,7 +318,7 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
               </div>
             ))}
           </div>
-          <div className="pile-foot muted">Removed {view.removedCount} · Undealt {view.undealtCount}</div>
+          <div className="pile-foot muted">{t('Removed {r} · Undealt {u}', { r: view.removedCount, u: view.undealtCount })}</div>
         </div>
 
         {banner && (
@@ -331,13 +333,13 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
         <div className="me-head">
           <span className="avatar">{seats[mySeat]?.avatar}</span>
           <b>{seats[mySeat]?.name}</b>
-          {view.dealer === mySeat && <span className="dealer-chip">D</span>}
-          <span key={view.scores[mySeat]} className="score-pop">{view.scores[mySeat]} pts</span>
-          <span className="muted">{me.totalCards} cards</span>
+          {view.dealer === mySeat && <span className="dealer-chip">{t('D')}</span>}
+          <span key={view.scores[mySeat]} className="score-pop">{t('{n} pts', { n: view.scores[mySeat] })}</span>
+          <span className="muted">{tn(me.totalCards, '{n} card', '{n} cards')}</span>
           <span className="status">
-            {seats[mySeat]?.aiControlled ? 'The AI is covering your seat - you regain control at the end of this turn'
-              : myTurn ? (addPhase ? `Add more ${rankName(view.addRank!)}s or end your turn` : 'Your turn')
-              : view.phase === 'playing' ? `${seats[view.current]?.name}'s turn` : ''}
+            {seats[mySeat]?.aiControlled ? t('The AI is covering your seat - you regain control at the end of this turn')
+              : myTurn ? (addPhase ? t('Add more {0} or end your turn', { 0: rankWord(view.addRank!, 2) }) : t('Your turn'))
+              : view.phase === 'playing' ? t("{name}'s turn", { name: seats[view.current]?.name ?? '' }) : ''}
             {meActive && secsLeft != null && <span className={`timer ${secsLeft <= 10 ? 'urgent' : ''}`}>{secsLeft}s</span>}
           </span>
         </div>
@@ -365,45 +367,45 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
                 <Card key={c.id} card={c} size="lg" className="deal-in" style={{ ['--d' as string]: i } as React.CSSProperties}
                   selected={selected.includes(c.id)} tone={toneFor(c)} onClick={() => tapCard(c)} />
               ))}
-              {!hand.length && <span className="muted empty-hand">No cards in hand</span>}
+              {!hand.length && <span className="muted empty-hand">{t('No cards in hand')}</span>}
             </div>
           </div>
-          {more.left && <button type="button" className="hand-more left" aria-label="Scroll your hand left" onClick={() => scrollHand(-1)}>‹</button>}
-          {more.right && <button type="button" className="hand-more right" aria-label="Scroll your hand right" onClick={() => scrollHand(1)}>›</button>}
+          {more.left && <button type="button" className="hand-more left" aria-label={t('Scroll your hand left')} onClick={() => scrollHand(-1)}>‹</button>}
+          {more.right && <button type="button" className="hand-more right" aria-label={t('Scroll your hand right')} onClick={() => scrollHand(1)}>›</button>}
         </div>
 
         <div className="controls">
           {myTurn && !addPhase && mystery != null && (
-            <button className="btn primary" disabled={busy} onClick={() => send({ type: 'mystery', slot: mystery })}>Reveal Mystery Card</button>
+            <button className="btn primary" disabled={busy} onClick={() => send({ type: 'mystery', slot: mystery })}>{t('Reveal Mystery Card')}</button>
           )}
           {myTurn && selCards.length > 0 && (
             <button className={`btn ${kind === 'collect' && !addPhase ? 'warn' : kind === 'swoopCard' || selSwoops ? 'gold' : 'primary'}`} disabled={busy || maxFourBlocked} onClick={playSelected}>
-              {addPhase ? (selSwoops ? `SWOOP! Add ${selCards.length}` : `Add ${selCards.length}`) : kind === 'collect' ? 'Collect Pile & Play' : kind === 'swoopCard' || selSwoops ? `SWOOP! (${selCards.length})` : `Play ${selCards.length}`}
+              {addPhase ? (selSwoops ? t('SWOOP! Add {n}', { n: selCards.length }) : t('Add {n}', { n: selCards.length })) : kind === 'collect' ? t('Collect Pile & Play') : kind === 'swoopCard' || selSwoops ? `SWOOP! (${selCards.length})` : t('Play {n}', { n: selCards.length })}
             </button>
           )}
-          {myTurn && addPhase && <button className="btn" disabled={busy} onClick={() => send({ type: 'pass' })}>End Turn</button>}
-          {(selCards.length > 0 || mystery != null) && <button className="btn ghost" onClick={() => { setSelected([]); setMystery(null); }}>Deselect</button>}
+          {myTurn && addPhase && <button className="btn" disabled={busy} onClick={() => send({ type: 'pass' })}>{t('End Turn')}</button>}
+          {(selCards.length > 0 || mystery != null) && <button className="btn ghost" onClick={() => { setSelected([]); setMystery(null); }}>{t('Deselect')}</button>}
           <button className="btn ghost" onClick={() => onSortMode(sortMode === 'rank' ? 'points' : sortMode === 'points' ? 'none' : 'rank')}>
-            Sort: {sortMode === 'rank' ? 'Rank' : sortMode === 'points' ? 'Points' : 'Dealt'}
+            {t('Sort')}: {sortMode === 'rank' ? t('Rank') : sortMode === 'points' ? t('Points') : t('Dealt')}
           </button>
-          <button className="btn ghost" onClick={() => setShowLog((s) => !s)}>Log</button>
+          <button className="btn ghost" onClick={() => setShowLog((s) => !s)}>{t('Log')}</button>
         </div>
         {myTurn && !selCards.length && mystery == null && !addPhase && (
-          <div className="hint">Tap a card to pick all of that rank (tap one again to leave it out). <span className="cb-off"><span className="lg-valid">Green</span> = play · <span className="lg-collect">Coral</span> = collect pile · <span className="lg-swoop">Gold</span> = Swoop</span><span className="cb-on"><span className="lg-valid">Solid ring</span> = play · <span className="lg-collect">Dashed</span> = collect pile · <span className="lg-swoop">★ badge</span> = Swoop</span></div>
+          <div className="hint">{t('Tap a card to pick all of that rank (tap one again to leave it out).')} <span className="cb-off"><span className="lg-valid">{t('Green')}</span> = {t('play')} · <span className="lg-collect">{t('Coral')}</span> = {t('collect pile')} · <span className="lg-swoop">{t('Gold')}</span> = Swoop</span><span className="cb-on"><span className="lg-valid">{t('Solid ring')}</span> = {t('play')} · <span className="lg-collect">{t('Dashed')}</span> = {t('collect pile')} · <span className="lg-swoop">★ {t('badge')}</span> = Swoop</span></div>
         )}
       </div>
 
       {showLog && (
         <div className="log-drawer" onClick={() => setShowLog(false)}>
           <div className="log-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="row-between"><h3>Activity</h3><button className="btn tiny" onClick={() => setShowLog(false)}>Close</button></div>
+            <div className="row-between"><h3>{t('Activity')}</h3><button className="btn tiny" onClick={() => setShowLog(false)}>{t('Close')}</button></div>
             <ol className="log-list">
               {[...view.log].reverse().map((e) => (
                 <li key={e.id} className={`log-${e.type}`}>
-                  {e.type === 'deal' ? `— New hand dealt by ${seats[e.seat]?.name} —`
-                    : e.type === 'handEnd' ? `🏆 ${seats[e.seat]?.name} won the hand`
-                    : e.type === 'gameEnd' ? '🏁 Game over'
-                    : `${seats[e.seat]?.name} ${e.text}`}
+                  {e.type === 'deal' ? `— ${t('New hand dealt by {name}', { name: seats[e.seat]?.name ?? '' })} —`
+                    : e.type === 'handEnd' ? `🏆 ${t('{name} won the hand', { name: seats[e.seat]?.name ?? '' })}`
+                    : e.type === 'gameEnd' ? `🏁 ${t('Game over')}`
+                    : eventLine(e, seats[e.seat]?.name ?? '')}
                 </li>
               ))}
             </ol>
@@ -414,11 +416,11 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
       {confirm && (
         <div className="modal-back">
           <div className="modal small">
-            <h3>Collect the pile?</h3>
-            <p>Your {rankName(selRank!)} is higher than the {top ? rankName(top.rank) : ''} on top. You will pick up <b>{view.pile.length}</b> card{view.pile.length === 1 ? '' : 's'} ({pilePts} pts) and your card starts the new pile.</p>
+            <h3>{t('Collect the pile?')}</h3>
+            <p><Rich inline text={tn(view.pile.length, 'Your {mine} is higher than the {top} on top. You will pick up **{n}** card ({pts} pts) and your card starts the new pile.', 'Your {mine} is higher than the {top} on top. You will pick up **{n}** cards ({pts} pts) and your card starts the new pile.', { mine: rankWord(selRank!), top: top ? rankWord(top.rank) : '', pts: pilePts })} /></p>
             <div className="row-end">
-              <button className="btn ghost" onClick={() => setConfirm(null)}>Cancel</button>
-              <button className="btn warn" onClick={() => { const ids = confirm.ids; setConfirm(null); void send({ type: 'play', cardIds: ids, collect: true }); }}>Collect & Play</button>
+              <button className="btn ghost" onClick={() => setConfirm(null)}>{t('Cancel')}</button>
+              <button className="btn warn" onClick={() => { const ids = confirm.ids; setConfirm(null); void send({ type: 'play', cardIds: ids, collect: true }); }}>{t('Collect & Play')}</button>
             </div>
           </div>
         </div>

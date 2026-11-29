@@ -3,6 +3,8 @@ import { QUICK_MESSAGES, REACTIONS, type ChatMessage } from '../../shared/protoc
 import type { GameSettings } from '../../shared/types';
 import { FELTS, type Prefs, type Stats } from '../lib/storage';
 import { Modal } from './Overlays';
+import { LANGS, difficultyName, t, tServer } from '../lib/i18n';
+import { Rich } from './Rich';
 
 export function RuleSettings({ value, onChange, disabled, multiplayer }: {
   value: GameSettings; onChange?: (s: Partial<GameSettings>) => void; disabled?: boolean; multiplayer?: boolean;
@@ -15,7 +17,7 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
   const [superWarning, setSuperWarning] = useState(false);
   const Toggle = ({ k, label, help }: { k: 'maxFourMatching' | 'allowAddAfterCollect' | 'allowNewMysterySameTurn' | 'chatEnabled'; label: string; help?: string }) => (
     <label className="setting toggle">
-      <span><b>{label}</b>{help && <small>{help}</small>}</span>
+      <span><b>{t(label)}</b>{help && <small>{t(help)}</small>}</span>
       <input type="checkbox" checked={value[k]} disabled={disabled} onChange={(e) => set({ [k]: e.target.checked })} />
       <span className="switch" aria-hidden />
     </label>
@@ -23,10 +25,10 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
   function Choice<K extends 'aiDifficulty' | 'endScore' | 'turnTimer' | 'graceSeconds'>({ k, label, options }: { k: K; label: string; options: [GameSettings[K], string][] }) {
     return (
       <div className="setting">
-        <span><b>{label}</b></span>
+        <span><b>{t(label)}</b></span>
         <div className="seg">
           {options.map(([v, l]) => (
-            <button key={String(v)} type="button" className={value[k] === v ? 'on' : ''} disabled={disabled} onClick={() => set({ [k]: v } as Partial<GameSettings>)}>{l}</button>
+            <button key={String(v)} type="button" className={value[k] === v ? 'on' : ''} disabled={disabled} onClick={() => set({ [k]: v } as Partial<GameSettings>)}>{t(l)}</button>
           ))}
         </div>
       </div>
@@ -37,7 +39,7 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
       <Toggle k="maxFourMatching" label="Max four matching cards" help="A single play can't push a run past four" />
       <Toggle k="allowAddAfterCollect" label="Add matching cards after collecting" />
       <Toggle k="allowNewMysterySameTurn" label="Play newly uncovered Mystery Card same turn" />
-      <Choice k="aiDifficulty" label="AI difficulty" options={[['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['superhard', 'Super Hard']]} />
+      <Choice k="aiDifficulty" label="AI difficulty" options={(['easy', 'medium', 'hard', 'superhard'] as const).map((d) => [d, difficultyName(d)] as [typeof d, string])} />
       <Choice k="endScore" label="Game ends at" options={[[100, '100'], [200, '200'], [300, '300'], [500, '500']]} />
       {multiplayer && (
         <>
@@ -47,9 +49,9 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
         </>
       )}
       {superWarning && (
-        <Modal title="Super Hard 🔥" onClose={() => setSuperWarning(false)}>
-          <p className="offer-text">This AI was hand-trained by <b>Gilito</b>. Good luck.</p>
-          <div className="row-end"><button className="btn primary" onClick={() => setSuperWarning(false)}>Bring it on</button></div>
+        <Modal title={`${t('Super Hard')} 🔥`} onClose={() => setSuperWarning(false)}>
+          <p className="offer-text"><Rich inline text={t('This AI was hand-trained by **Gilito**. Good luck.')} /></p>
+          <div className="row-end"><button className="btn primary" onClick={() => setSuperWarning(false)}>{t('Bring it on')}</button></div>
         </Modal>
       )}
     </div>
@@ -59,44 +61,52 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
 export function PersonalSettings({ prefs, onChange }: { prefs: Prefs; onChange: (p: Partial<Prefs>) => void }) {
   return (
     <div className="settings-list">
-      <label className="setting toggle">
-        <span><b>Sound effects</b></span>
-        <input type="checkbox" checked={prefs.sound} onChange={(e) => onChange({ sound: e.target.checked })} />
-        <span className="switch" aria-hidden />
-      </label>
       <div className="setting">
-        <span><b>Animation speed</b></span>
+        <span><b>{t('Language')}</b>{prefs.lang !== 'en' && <small>Language</small>}</span>
         <div className="seg">
-          {(['off', 'fast', 'normal', 'slow'] as const).map((s) => (
-            <button key={s} type="button" className={prefs.animSpeed === s ? 'on' : ''} onClick={() => onChange({ animSpeed: s })}>{s[0].toUpperCase() + s.slice(1)}</button>
+          {LANGS.map((l) => (
+            <button key={l.id} type="button" className={prefs.lang === l.id ? 'on' : ''} onClick={() => onChange({ lang: l.id })}>{l.label}</button>
           ))}
         </div>
       </div>
       <label className="setting toggle">
-        <span><b>Show chat</b><small>Hide all chat & reactions in multiplayer</small></span>
+        <span><b>{t('Sound effects')}</b></span>
+        <input type="checkbox" checked={prefs.sound} onChange={(e) => onChange({ sound: e.target.checked })} />
+        <span className="switch" aria-hidden />
+      </label>
+      <div className="setting">
+        <span><b>{t('Animation speed')}</b></span>
+        <div className="seg">
+          {(['off', 'fast', 'normal', 'slow'] as const).map((s) => (
+            <button key={s} type="button" className={prefs.animSpeed === s ? 'on' : ''} onClick={() => onChange({ animSpeed: s })}>{t(s[0].toUpperCase() + s.slice(1))}</button>
+          ))}
+        </div>
+      </div>
+      <label className="setting toggle">
+        <span><b>{t('Show chat')}</b><small>{t('Hide all chat & reactions in multiplayer')}</small></span>
         <input type="checkbox" checked={prefs.showChat} onChange={(e) => onChange({ showChat: e.target.checked })} />
         <span className="switch" aria-hidden />
       </label>
       <div className="setting">
-        <span><b>Table felt</b><small>Softer colours are easier on the eyes in long sessions</small></span>
-        <div className="felt-pick" role="radiogroup" aria-label="Table felt">
+        <span><b>{t('Table felt')}</b><small>{t('Softer colours are easier on the eyes in long sessions')}</small></span>
+        <div className="felt-pick" role="radiogroup" aria-label={t('Table felt')}>
           {FELTS.map((f) => (
             <button key={f.id} type="button" role="radio" aria-checked={prefs.felt === f.id} className={prefs.felt === f.id ? 'on' : ''} onClick={() => onChange({ felt: f.id })}>
-              <span className="sw" style={{ background: f.swatch }} />{f.name}
+              <span className="sw" style={{ background: f.swatch }} />{t(f.name)}
             </button>
           ))}
         </div>
       </div>
       <div className="setting">
-        <span><b>Dark mode</b><small>Black cards and darker buttons and screens. "Match phone" follows your phone's dark mode.</small></span>
+        <span><b>{t('Dark mode')}</b><small>{t('Black cards and darker buttons and screens. "Match phone" follows your phone\'s dark mode.')}</small></span>
         <div className="seg">
           {([['off', 'Off'], ['on', 'On'], ['auto', 'Match phone']] as const).map(([v, label]) => (
-            <button key={v} type="button" className={prefs.dimCards === v ? 'on' : ''} onClick={() => onChange({ dimCards: v })}>{label}</button>
+            <button key={v} type="button" className={prefs.dimCards === v ? 'on' : ''} onClick={() => onChange({ dimCards: v })}>{t(label)}</button>
           ))}
         </div>
       </div>
       <label className="setting toggle">
-        <span><b>Colour-blind mode</b><small>Adds shapes to the card hints: solid ring = play, dashed outline = collect pile, ★ badge = Swoop</small></span>
+        <span><b>{t('Colour-blind mode')}</b><small>{t('Adds shapes to the card hints: solid ring = play, dashed outline = collect pile, ★ badge = Swoop')}</small></span>
         <input type="checkbox" checked={prefs.colorBlind} onChange={(e) => onChange({ colorBlind: e.target.checked })} />
         <span className="switch" aria-hidden />
       </label>
@@ -117,9 +127,9 @@ export function StatsView({ stats, onReset }: { stats: Stats; onReset: () => voi
   return (
     <div>
       <div className="stat-grid">
-        {rows.map(([k, v]) => <div key={k} className="stat"><span className="stat-v">{v}</span><span className="stat-k">{k}</span></div>)}
+        {rows.map(([k, v]) => <div key={k} className="stat"><span className="stat-v">{v}</span><span className="stat-k">{t(k)}</span></div>)}
       </div>
-      <div className="row-end"><ConfirmButton label="Reset statistics" confirmLabel="Tap again to reset" onConfirm={onReset} small /></div>
+      <div className="row-end"><ConfirmButton label={t('Reset statistics')} confirmLabel={t('Tap again to reset')} onConfirm={onReset} small /></div>
     </div>
   );
 }
@@ -136,17 +146,17 @@ export function ChatPanel({ messages, onSend, open, onClose, mutedSeats, onToggl
   return (
     <div className="chat-drawer" onClick={onClose}>
       <div className="chat-panel" onClick={(e) => e.stopPropagation()}>
-        <div className="row-between"><h3>Table chat</h3><button className="btn tiny" onClick={onClose}>Close</button></div>
+        <div className="row-between"><h3>{t('Table chat')}</h3><button className="btn tiny" onClick={onClose}>{t('Close')}</button></div>
         <div className="chat-list" ref={listRef}>
           {visible.map((m) => (
             <div key={m.id} className={`chat-msg k-${m.kind}`}>
               {m.kind !== 'system' && (
-                <button className="chat-name" title="Mute / unmute this player" onClick={() => onToggleMute(m.seat)}>{m.name}</button>
+                <button className="chat-name" title={t('Mute / unmute this player')} onClick={() => onToggleMute(m.seat)}>{m.name}</button>
               )}
-              <span className={m.kind === 'reaction' ? 'big-emoji' : ''}>{m.text}</span>
+              <span className={m.kind === 'reaction' ? 'big-emoji' : ''}>{m.kind === 'text' ? m.text : tServer(m.text)}</span>
             </div>
           ))}
-          {!visible.length && <p className="muted">No messages yet. Say hi!</p>}
+          {!visible.length && <p className="muted">{t('No messages yet. Say hi!')}</p>}
         </div>
         {enabled ? (
           <>
@@ -154,15 +164,15 @@ export function ChatPanel({ messages, onSend, open, onClose, mutedSeats, onToggl
               {REACTIONS.map((r) => <button key={r} className="emoji-btn" onClick={() => onSend('reaction', r)}>{r}</button>)}
             </div>
             <div className="quick-row">
-              {QUICK_MESSAGES.map((q) => <button key={q} className="chip" onClick={() => onSend('quick', q)}>{q}</button>)}
+              {QUICK_MESSAGES.map((q) => <button key={q} className="chip" onClick={() => onSend('quick', q)}>{t(q)}</button>)}
             </div>
             <form className="chat-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend('text', text); setText(''); } }}>
-              <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder="Message…" aria-label="Chat message" />
-              <button className="btn primary" type="submit">Send</button>
+              <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder={t('Message…')} aria-label={t('Chat message')} />
+              <button className="btn primary" type="submit">{t('Send')}</button>
             </form>
-            <p className="muted tiny-text">Tap a name to mute that player for you.</p>
+            <p className="muted tiny-text">{t('Tap a name to mute that player for you.')}</p>
           </>
-        ) : <p className="muted">Chat is turned off for this room.</p>}
+        ) : <p className="muted">{t('Chat is turned off for this room.')}</p>}
       </div>
     </div>
   );
@@ -183,7 +193,7 @@ export function ReactionBubbles({ messages, mutedSeats, enabled }: { messages: C
   }, [messages, enabled, mutedSeats]);
   return (
     <div className="bubbles" aria-live="polite">
-      {shown.map((m) => <div key={m.id} className={`bubble ${m.kind}`}><b>{m.name}</b> {m.text}</div>)}
+      {shown.map((m) => <div key={m.id} className={`bubble ${m.kind}`}><b>{m.name}</b> {m.kind === 'quick' ? t(m.text) : m.text}</div>)}
     </div>
   );
 }

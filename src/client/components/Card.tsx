@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Card as CardT, Rank } from '../../shared/types';
+import { rankWord, t } from '../lib/i18n';
 
 const SUIT: Record<string, { sym: string; red: boolean }> = {
   S: { sym: '♠', red: false }, H: { sym: '♥', red: true }, D: { sym: '♦', red: true }, C: { sym: '♣', red: false }, X: { sym: '★', red: false }
@@ -32,7 +33,7 @@ export function Card({ card, back, size = 'md', selected, tone, onClick, classNa
     if (available) classes.push('mystery-available');
     return (
       <button type="button" className={classes.join(' ')} style={style} onClick={onClick} disabled={!onClick}
-        aria-label={label ?? (available ? 'Mystery card (available)' : 'Face-down card')}>
+        aria-label={label ?? (available ? t('Mystery card (available)') : t('Face-down card'))}>
         <span className="back-pattern"><span className="back-mark">S</span></span>
         {available && <span className="mystery-q">?</span>}
       </button>
@@ -46,7 +47,7 @@ export function Card({ card, back, size = 'md', selected, tone, onClick, classNa
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag type={onClick ? 'button' : undefined} className={classes.join(' ')} style={style} onClick={onClick}
-      aria-label={label ?? `${card.rank === 'JK' ? 'Joker' : card.rank}${special ? ' (Swoop card)' : ''}`} aria-pressed={onClick ? !!selected : undefined}>
+      aria-label={label ?? `${rankWord(card.rank)}${special ? ` (${t('Swoop card')})` : ''}`} aria-pressed={onClick ? !!selected : undefined}>
       {card.rank === 'JK' ? (
         <>
           <span className="corner tl">★</span>

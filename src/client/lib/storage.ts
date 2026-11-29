@@ -1,5 +1,6 @@
 import type { GameSettings, GameState, PlayerView } from '../../shared/types';
 import { DEFAULT_SETTINGS } from '../../shared/types';
+import { detectLang, type Lang } from './i18n';
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -40,10 +41,12 @@ export interface Prefs {
   felt: FeltColor;
   /** Tone card faces down to a soft grey. 'auto' follows the phone's dark mode. */
   dimCards: 'off' | 'on' | 'auto';
+  /** App language. Defaults to the phone's language on the first visit. */
+  lang: Lang;
 }
 export const DEFAULT_PREFS: Prefs = {
   name: '', avatar: '🦊', sound: true, animSpeed: 'normal', showChat: true, mutedPlayers: [],
-  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false, felt: 'classic', dimCards: 'off'
+  soloSettings: DEFAULT_SETTINGS, sortMode: 'rank', tutorialOffered: false, colorBlind: false, felt: 'classic', dimCards: 'off', lang: detectLang()
 };
 export const loadPrefs = () => {
   const p = read<Prefs>('swoop.prefs', DEFAULT_PREFS);

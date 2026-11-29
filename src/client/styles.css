@@ -473,3 +473,8 @@ small, .muted { color: var(--muted); }
 [data-dim] .toggle input:checked + .switch { background: #2c7d52; }
 [data-dim] .switch::after { background: #d9d5cb; }
 [data-dim] .coach-step, [data-dim] .run-3 { background: #b89a4e; }
+
+/* ---------- language picker on the menu ---------- */
+.lang-pick { display: flex; justify-content: center; align-items: center; gap: 6px; color: var(--muted); font-size: .9rem; }
+.lang-pick button { background: none; border: 1px solid transparent; border-radius: 999px; color: var(--muted); padding: 4px 10px; font: inherit; font-weight: 600; cursor: pointer; }
+.lang-pick button.on { color: var(--gold-soft); border-color: rgba(216,180,90,.5); }
