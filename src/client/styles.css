@@ -364,7 +364,8 @@ small, .muted { color: var(--muted); }
   .me { grid-template-columns: auto 1fr; grid-template-areas: "head head" "table hand" "controls controls"; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); gap: 4px; }
   .me-head { grid-area: head; }
   .my-table { grid-area: table; align-self: end; gap: 6px; }
-  .hand-scroll { grid-area: hand; padding-top: 12px; }
+  .hand-wrap { grid-area: hand; min-width: 0; }
+  .hand-scroll { padding-top: 12px; }
   .controls { grid-area: controls; }
   .controls .btn { min-height: 40px; padding: 6px 10px; }
   .hint { display: none; }
@@ -396,3 +397,14 @@ small, .muted { color: var(--muted); }
 .tutorial-done li { margin-bottom: 4px; }
 .offer-text { line-height: 1.5; }
 .coach-good-line { color: var(--valid); font-weight: 600; }
+
+/* Arrows at the edges of the hand when cards are scrolled out of view. */
+.hand-wrap { position: relative; min-width: 0; }
+.hand-more { position: absolute; top: 50%; transform: translateY(-50%); z-index: 6; width: 34px; height: 54px; border-radius: 12px;
+  border: 1px solid var(--gold); background: rgba(6, 30, 20, .88); color: var(--gold-soft); font-size: 1.9rem; line-height: 1;
+  display: grid; place-items: center; padding: 0 0 4px; box-shadow: 0 4px 14px rgba(0,0,0,.5); cursor: pointer;
+  animation: moreNudge 1.6s ease-in-out infinite; }
+.hand-more.left { left: 2px; --nudge: -3px; }
+.hand-more.right { right: 2px; --nudge: 3px; }
+@keyframes moreNudge { 0%, 100% { translate: 0 0; } 50% { translate: var(--nudge) 0; } }
+@media (prefers-reduced-motion: reduce) { .hand-more { animation: none; } }

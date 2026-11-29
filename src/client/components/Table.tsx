@@ -246,10 +246,31 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const cardW = handRef.current?.querySelector('.card')?.getBoundingClientRect().width ?? 60;
-  const fit = hand.length > 1 ? 1 - (handWidth - 16 - cardW) / ((hand.length - 1) * cardW) : 0;
+  // offsetWidth, not getBoundingClientRect: the deal-in animation scales cards down, which made them look narrower.
+  const cardW = (handRef.current?.querySelector('.card') as HTMLElement | null)?.offsetWidth || 60;
+  const pad = 22; // scroll area padding (6+6) + hand padding (4+4) + a little slack for the selected-card outline
+  const fit = hand.length > 1 ? 1 - (handWidth - pad - cardW) / ((hand.length - 1) * cardW) : 0;
   const overlap = Math.min(0.55, Math.max(0.04, fit)); // keep >= 45% of each card tappable; beyond that, scroll
   const meActive = view.phase === 'playing' && view.current === mySeat;
+
+  // Arrows at the edges of the hand when some cards are scrolled out of view.
+  const [more, setMore] = useState({ left: false, right: false });
+  const updateMore = () => {
+    const el = handRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+  };
+  useEffect(() => {
+    updateMore();
+    const t = setTimeout(updateMore, 400); // again after the deal animation settles
+    return () => clearTimeout(t);
+  });
+  const scrollHand = (dir: 1 | -1) => {
+    const el = handRef.current;
+    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: 'smooth' });
+  };
 
   return (
     <div className="table-screen">
@@ -322,14 +343,18 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
           ))}
         </div>
 
-        <div className="hand-scroll" ref={handRef} style={{ ['--overlap' as string]: overlap } as React.CSSProperties}>
-          <div className="hand" key={dealKey}>
-            {hand.map((c, i) => (
-              <Card key={c.id} card={c} size="lg" className="deal-in" style={{ ['--d' as string]: i } as React.CSSProperties}
-                selected={selected.includes(c.id)} tone={toneFor(c)} onClick={() => tapCard(c)} />
-            ))}
-            {!hand.length && <span className="muted empty-hand">No cards in hand</span>}
+        <div className={`hand-wrap ${more.left ? 'more-left' : ''} ${more.right ? 'more-right' : ''}`}>
+          <div className="hand-scroll" ref={handRef} onScroll={updateMore} style={{ ['--overlap' as string]: overlap } as React.CSSProperties}>
+            <div className="hand" key={dealKey}>
+              {hand.map((c, i) => (
+                <Card key={c.id} card={c} size="lg" className="deal-in" style={{ ['--d' as string]: i } as React.CSSProperties}
+                  selected={selected.includes(c.id)} tone={toneFor(c)} onClick={() => tapCard(c)} />
+              ))}
+              {!hand.length && <span className="muted empty-hand">No cards in hand</span>}
+            </div>
           </div>
+          {more.left && <button type="button" className="hand-more left" aria-label="Scroll your hand left" onClick={() => scrollHand(-1)}>‹</button>}
+          {more.right && <button type="button" className="hand-more right" aria-label="Scroll your hand right" onClick={() => scrollHand(1)}>›</button>}
         </div>
 
         <div className="controls">
