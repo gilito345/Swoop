@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import type { RemoteApi } from '../lib/controllers';
 import { RuleSettings } from '../components/Panels';
+import { DIFFICULTY_NAMES } from '../lib/difficulty';
 
 export function inviteUrl(code: string) {
   return `${window.location.origin}${import.meta.env.BASE_URL}?room=${code}`;
@@ -68,7 +69,7 @@ export function Lobby({ remote, toast, onLeave, onRules }: { remote: RemoteApi; 
                   {s.kind === 'empty' ? <span className="muted">Open seat - AI fills it at start</span> : s.name}
                   {s.isHost && <span className="tag gold">Host</span>}
                   {i === room.you.seat && <span className="tag">You</span>}
-                  {s.kind === 'ai' && <span className="tag">AI · {room.settings.aiDifficulty}</span>}
+                  {s.kind === 'ai' && <span className="tag">AI · {DIFFICULTY_NAMES[room.settings.aiDifficulty]}</span>}
                 </span>
                 {s.kind === 'human' && (
                   <span className={`ready-dot ${s.ready || s.isHost ? 'on' : ''} ${!s.connected ? 'off' : ''}`}>

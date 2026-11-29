@@ -2,7 +2,7 @@
 
 A complete, deployable web version of **Swoop**: play solo against strategic AI opponents, or host a private room and play in real time with friends on their own phones, tablets or computers. No download or account needed.
 
-- **Solo:** you against 3 AI opponents (Easy / Medium / Hard). The game saves automatically, so you can pause and pick it up later. Hard plays a "keep your low cards for later" strategy: it counts the turns it needs to clear its cards, plays its highest legal card, reveals Mystery Cards early, uses 10s and Jokers freely and takes "free" collects. In AI-vs-AI games it beats Medium about 99% of the time.
+- **Solo:** you against 3 AI opponents (Easy / Medium / Hard / Super Hard). The game saves automatically, so you can pause and pick it up later. Super Hard was hand-trained by Gilito: it plays Hard plus a "keep your low cards for later" strategy. It counts the turns it needs to clear its cards, plays its highest legal card, reveals Mystery Cards early, uses 10s and Jokers freely and takes "free" collects. In AI-vs-AI games it beats Hard about 99% of the time.
 - **Tutorial:** nine short interactive lessons on the real table with prepared deals, from the main menu. It's also offered the first time someone deals a solo game.
 - **Online:** 2–4 humans in a private room. AI fills any empty seats. Friends join with a link, a six-character code or a QR code.
 - **Authoritative server:** the game server (a Supabase Edge Function) does all shuffling, move checking and scoring. Each browser only ever receives its own hand and public cards. Nobody can see hidden cards, not even the host or the AI.

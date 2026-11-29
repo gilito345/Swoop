@@ -10,7 +10,8 @@ export interface Card {
   suit: Suit;
 }
 
-export type Difficulty = 'easy' | 'medium' | 'hard';
+/** 'superhard' is Hard plus the "keep your low cards for later" strategy (src/shared/ai.ts). */
+export type Difficulty = 'easy' | 'medium' | 'hard' | 'superhard';
 
 export interface GameSettings {
   /** Original rule: a single play may not push the matching run above four cards. */

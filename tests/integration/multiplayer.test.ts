@@ -131,6 +131,12 @@ describe('rooms and lobby', () => {
     await g.sync();
     expect(g.state!.settings.endScore).toBe(100);
     expect(g.state!.settings.maxFourMatching).toBe(false);
+    expect((await host.emit('lobby:settings', { settings: { aiDifficulty: 'superhard' } })).ok).toBe(true);
+    await g.sync();
+    expect(g.state!.settings.aiDifficulty).toBe('superhard');
+    await host.emit('lobby:settings', { settings: { aiDifficulty: 'impossible' } });
+    await g.sync();
+    expect(g.state!.settings.aiDifficulty).toBe('medium'); // unknown values fall back
     expect(g.state!.seats[1].ready).toBe(false); // must re-review rules
     expect((await host.emit('lobby:kick', { playerId: g.state!.you.playerId })).ok).toBe(true);
     expect(host.state!.seats[1].kind).toBe('empty');

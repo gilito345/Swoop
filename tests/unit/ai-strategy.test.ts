@@ -1,4 +1,4 @@
-// Hard's "keep your low cards for later" strategy (see TUNE in src/shared/ai.ts):
+// Super Hard's "keep your low cards for later" strategy (see TUNE in src/shared/ai.ts):
 // turn counting, free collects, saving low cards, and a small simulation to guard against regressions.
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, nextHand, viewFor } from '../../src/shared/engine';
@@ -7,7 +7,7 @@ import type { Difficulty, Rank } from '../../src/shared/types';
 import { cards, scenario } from './helpers';
 
 const counts = (o: Partial<Record<Rank, number>>) => new Map(Object.entries(o) as [Rank, number][]);
-const score = (s: ReturnType<typeof scenario>, label: string, d: Difficulty = 'hard') =>
+const score = (s: ReturnType<typeof scenario>, label: string, d: Difficulty = 'superhard') =>
   candidates(viewFor(s, 0), d).find((c) => c.label === label)?.score;
 const best = (s: ReturnType<typeof scenario>, d: Difficulty) =>
   candidates(viewFor(s, 0), d).sort((a, b) => b.score - a.score)[0].label;
@@ -43,32 +43,32 @@ describe('free collects', () => {
     expect(fiveNoRule).toBeGreaterThan(five + 5);
   });
 
-  it('only Hard uses it', () => {
+  it('only Super Hard uses it', () => {
     const s = pos(['7', '7'], ['3', '7', '9', '9']);
     const saved = { ...TUNE };
     TUNE.freeCollect = false;
-    const off = score(s, 'collect 9x2', 'hard')!;
-    const mediumOff = score(s, 'collect 9x2', 'medium');
+    const off = score(s, 'collect 9x2', 'superhard')!;
+    const hardOff = score(s, 'collect 9x2', 'hard');
     Object.assign(TUNE, saved);
-    expect(score(s, 'collect 9x2', 'hard')!).toBeGreaterThan(off);
-    expect(score(s, 'collect 9x2', 'medium')).toBe(mediumOff);
+    expect(score(s, 'collect 9x2', 'superhard')!).toBeGreaterThan(off);
+    expect(score(s, 'collect 9x2', 'hard')).toBe(hardOff);
   });
 });
 
 describe('saving low cards', () => {
-  it('Hard plays its higher legal card and keeps the low one; Medium plays low', () => {
+  it('Super Hard plays its higher legal card and keeps the low one; Hard and Medium play low', () => {
     const s = scenario({ pile: cards('9'), players: [{ hand: cards('2', '6', 'Q'), faceUp: [], mystery: [] }, {}, {}, {}] });
-    expect(best(s, 'hard')).toBe('play 6x1');
+    expect(best(s, 'superhard')).toBe('play 6x1');
+    expect(best(s, 'hard')).toBe('play 2x1');
     expect(best(s, 'medium')).toBe('play 2x1');
   });
 });
 
 describe('simulation', () => {
-  it('Hard with the strategy beats Hard without it in most games', () => {
+  it('Super Hard beats Hard in most games', () => {
     let seed = 12345;
     const r = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
     const rint = (n: number) => Math.floor(r() * n);
-    const saved = { ...TUNE };
     let wins = 0;
     const games = 40;
     for (let g = 0; g < games; g++) {
@@ -76,13 +76,11 @@ describe('simulation', () => {
       const st = createGame({ endScore: 300 }, rint, g % 4);
       for (let guard = 0; st.phase !== 'gameOver' && guard < 20000; guard++) {
         if (st.phase === 'handOver') { nextHand(st, rint); continue; }
-        TUNE.saveLow = isNew(st.current);
-        applyAction(st, st.current, chooseAction(viewFor(st, st.current), 'hard', r));
+        applyAction(st, st.current, chooseAction(viewFor(st, st.current), isNew(st.current) ? 'superhard' : 'hard', r));
       }
       const min = Math.min(...st.scores);
       if (isNew(st.scores.indexOf(min))) wins++;
     }
-    Object.assign(TUNE, saved);
     expect(wins).toBeGreaterThanOrEqual(games * 0.8);
   });
 });

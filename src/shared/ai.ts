@@ -11,11 +11,11 @@ interface Candidate {
 const ALL_RANKS: Rank[] = [...RANKS, 'JK'];
 /**
  * Strategy switches and weights (the simulator in tests/unit/ai-strategy.test.ts flips these).
- * saveLow / freeCollect are Hard's "keep your low cards for later" strategy:
+ * saveLow / freeCollect are Super Hard's "keep your low cards for later" strategy (hand-trained by Gilito):
  *  - Play the highest card you legally can, so low cards (easier to play later) are saved.
  *  - "Free" collects: when picking up the Pile adds no turns to clearing your cards (every Pile card
  *    matches a rank you hold, and "max four" doesn't push a rank to five), shed a higher card instead.
- * In AI-vs-AI simulations Hard with this strategy beat the previous Hard in about 99% of games.
+ * In AI-vs-AI simulations Super Hard beats Hard in about 99% of games.
  */
 export const TUNE = {
   track: true, risk: true, collectBonus: true, noise: true,
@@ -62,8 +62,9 @@ function pickCards(available: { card: Card; faceUp: boolean }[], rank: Rank, k: 
 
 export function chooseAction(view: PlayerView, difficulty: Difficulty, rand: () => number = Math.random): Action {
   const cands = candidates(view, difficulty);
+  const hardish = difficulty === 'hard' || difficulty === 'superhard';
   if (!cands.length) throw new Error('AI has no legal action');
-  let noise = difficulty === 'easy' ? 14 : difficulty === 'medium' || !TUNE.noise ? 3 : 0.5;
+  let noise = difficulty === 'easy' ? 14 : difficulty === 'medium' || !TUNE.noise || !hardish ? 3 : 0.5;
   // Break endless collect cycles in the endgame: the more collecting this hand, the more varied the play.
   const sinceDeal = view.log.slice(view.log.map((e) => e.type).lastIndexOf('deal') + 1);
   const collects = sinceDeal.filter((e) => e.type === 'collect').length;
@@ -93,9 +94,10 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
   const others = view.players.map((p, i) => ({ i, n: p.totalCards })).filter((o) => o.i !== seat);
   const minOpp = Math.min(...others.map((o) => o.n));
   const nextOpp = view.players[(seat + 1) % 4].totalCards;
+  const hardish = difficulty === 'hard' || difficulty === 'superhard'; // Super Hard keeps everything Hard does
   const danger = difficulty !== 'easy' && minOpp <= 4;
   const myTotal = me.totalCards;
-  const dist = difficulty === 'hard' && TUNE.track ? unseenCounts(view) : uniformCounts();
+  const dist = hardish && TUNE.track ? unseenCounts(view) : uniformCounts();
   const unseenTotal = Math.max(1, Object.values(dist).reduce((a, b) => a + b, 0));
   const out: Candidate[] = [];
   const myMysteries = me.table.filter((t) => t.hasMystery).length;
@@ -127,12 +129,12 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
   function threeRisk(rank: Rank): number {
     // Leaving three of a kind on top lets the next player Swoop with one card.
     const p = Math.min(1, (dist[rank] / unseenTotal) * Math.min(15, nextOpp) * 1.2);
-    return difficulty === 'hard' && TUNE.risk ? 3 + 4 * p : 5;
+    return hardish && TUNE.risk ? 3 + 4 * p : 5;
   }
 
   const hasNormal = [...groups.keys()].some((r) => !isSwoopCard(r) && (!top || rankOrder(r) <= rankOrder(top.rank)));
   // Positive = prefer playing low cards (forces the next player to collect); negative = save them for later.
-  const saveLow = difficulty === 'hard' && TUNE.saveLow;
+  const saveLow = difficulty === 'superhard' && TUNE.saveLow;
   const lowWeight = danger ? 1.6 : 0.6;
   const endgame = myTotal <= 4 || danger;
 
@@ -178,7 +180,7 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
         const totalRank = g.total + inPile;
         const canSwoop = view.settings.allowAddAfterCollect && totalRank >= 4 && (!maxFour || true);
         let s = score - (pile.length * 3.2 + pilePts * 0.45) - rankOrder(rank) * 0.3 - 6;
-        if (canSwoop) s += 36 + (difficulty === 'hard' && TUNE.collectBonus ? 6 : 0);
+        if (canSwoop) s += 36 + (hardish && TUNE.collectBonus ? 6 : 0);
         // A "free" collect: if every card in the Pile matches ranks we already hold, picking it up doesn't add
         // a turn to clearing our cards. Then shedding these higher cards now and keeping our low cards for
         // later (low cards are easier to play) is worth more than the Pile's size suggests.

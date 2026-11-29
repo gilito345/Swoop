@@ -535,7 +535,7 @@ function cleanSettings(s: GameSettings): GameSettings {
     maxFourMatching: !!s.maxFourMatching,
     allowAddAfterCollect: !!s.allowAddAfterCollect,
     allowNewMysterySameTurn: !!s.allowNewMysterySameTurn,
-    aiDifficulty: pick(s.aiDifficulty, ['easy', 'medium', 'hard'], 'medium'),
+    aiDifficulty: pick(s.aiDifficulty, ['easy', 'medium', 'hard', 'superhard'], 'medium'),
     endScore: pick(Number(s.endScore) as GameSettings['endScore'], [100, 200, 300, 500], 300),
     turnTimer: pick(Number(s.turnTimer) as GameSettings['turnTimer'], [0, 30, 60, 120], 0),
     graceSeconds: pick(Number(s.graceSeconds), [30, 60, 120, 300], 60),

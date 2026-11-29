@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { QUICK_MESSAGES, REACTIONS, type ChatMessage } from '../../shared/protocol';
 import type { GameSettings } from '../../shared/types';
 import type { Prefs, Stats } from '../lib/storage';
+import { Modal } from './Overlays';
 
 export function RuleSettings({ value, onChange, disabled, multiplayer }: {
   value: GameSettings; onChange?: (s: Partial<GameSettings>) => void; disabled?: boolean; multiplayer?: boolean;
 }) {
-  const set = (p: Partial<GameSettings>) => onChange?.(p);
+  const set = (p: Partial<GameSettings>) => {
+    // Picking Super Hard (when it wasn't already chosen) gets a word of warning.
+    if (p.aiDifficulty === 'superhard' && value.aiDifficulty !== 'superhard') setSuperWarning(true);
+    onChange?.(p);
+  };
+  const [superWarning, setSuperWarning] = useState(false);
   const Toggle = ({ k, label, help }: { k: 'maxFourMatching' | 'allowAddAfterCollect' | 'allowNewMysterySameTurn' | 'chatEnabled'; label: string; help?: string }) => (
     <label className="setting toggle">
       <span><b>{label}</b>{help && <small>{help}</small>}</span>
@@ -31,7 +37,7 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
       <Toggle k="maxFourMatching" label="Max four matching cards" help="A single play can't push a run past four" />
       <Toggle k="allowAddAfterCollect" label="Add matching cards after collecting" />
       <Toggle k="allowNewMysterySameTurn" label="Play newly uncovered Mystery Card same turn" />
-      <Choice k="aiDifficulty" label="AI difficulty" options={[['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']]} />
+      <Choice k="aiDifficulty" label="AI difficulty" options={[['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['superhard', 'Super Hard']]} />
       <Choice k="endScore" label="Game ends at" options={[[100, '100'], [200, '200'], [300, '300'], [500, '500']]} />
       {multiplayer && (
         <>
@@ -39,6 +45,12 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
           <Choice k="graceSeconds" label="Reconnect grace" options={[[30, '30s'], [60, '1m'], [120, '2m'], [300, '5m']]} />
           <Toggle k="chatEnabled" label="Multiplayer chat" />
         </>
+      )}
+      {superWarning && (
+        <Modal title="Super Hard 🔥" onClose={() => setSuperWarning(false)}>
+          <p className="offer-text">This AI was hand-trained by <b>Gilito</b>. Good luck.</p>
+          <div className="row-end"><button className="btn primary" onClick={() => setSuperWarning(false)}>Bring it on</button></div>
+        </Modal>
       )}
     </div>
   );

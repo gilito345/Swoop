@@ -361,13 +361,17 @@ describe('AI', () => {
   });
 
   it('hard AI outperforms easy AI over many games', () => {
+    // Seeded so the result is the same every run (an unseeded version could fail by chance and block a deploy).
+    let seed = 2024;
+    const r = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
+    const rint = (n: number) => Math.floor(r() * n);
     let hardTotal = 0, easyTotal = 0;
     for (let g = 0; g < 12; g++) {
-      const s = createGame({ endScore: 300 });
+      const s = createGame({ endScore: 300 }, rint, g % 4);
       while (s.phase !== 'gameOver') {
-        if (s.phase === 'handOver') { nextHand(s); continue; }
+        if (s.phase === 'handOver') { nextHand(s, rint); continue; }
         const seat = s.current;
-        applyAction(s, seat, chooseAction(viewFor(s, seat), seat % 2 === 0 ? 'hard' : 'easy'));
+        applyAction(s, seat, chooseAction(viewFor(s, seat), seat % 2 === 0 ? 'hard' : 'easy', r));
       }
       hardTotal += s.scores[0] + s.scores[2];
       easyTotal += s.scores[1] + s.scores[3];

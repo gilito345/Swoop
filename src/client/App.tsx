@@ -10,6 +10,7 @@ import {
 import { HostJoin, Menu, SoloSetup } from './screens/Menu';
 import { InviteBox, Lobby } from './screens/Lobby';
 import { Tutorial } from './screens/Tutorial';
+import { DIFFICULTY_NAMES } from './lib/difficulty';
 
 declare const __STATIC__: boolean;
 
@@ -181,7 +182,7 @@ export default function App() {
         topBar={
           <div className="topbar">
             <button className="btn ghost tiny" onClick={() => setModal('pause')} aria-label="Pause">❚❚ Pause</button>
-            <span className="tb-title">Hand {v.handNumber} · to {v.settings.endScore} · {v.settings.aiDifficulty} AI</span>
+            <span className="tb-title">Hand {v.handNumber} · to {v.settings.endScore} · {DIFFICULTY_NAMES[v.settings.aiDifficulty]} AI</span>
             <span className="row-gap">
               <button className="btn ghost tiny" onClick={() => setModal('rules')}>Rules</button>
               <button className="btn ghost tiny" onClick={() => setModal('settings')}>⚙︎</button>
