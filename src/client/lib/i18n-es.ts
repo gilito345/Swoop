@@ -467,6 +467,6 @@ export const ES: Record<string, string> = {
   "network": "red",
   "ms · ❄︎ = server was waking up · tap to hide": "ms · ❄︎ = el servidor estaba arrancando · toca para ocultar",
   "Help improve the AI": "Ayudar a mejorar la IA",
-  "Records your moves, with your name, so the Super Hard AI can learn from good players.": "Guarda tus jugadas, con tu nombre, para que la IA Súper difícil aprenda de los buenos jugadores.",
+  "Records your moves so the Super Hard AI can learn from good players.": "Guarda tus jugadas para que la IA Súper difícil aprenda de los buenos jugadores.",
   "Could not save.": "No se pudo guardar.",
 };

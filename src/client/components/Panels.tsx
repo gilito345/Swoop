@@ -112,7 +112,7 @@ export function PersonalSettings({ prefs, onChange }: { prefs: Prefs; onChange: 
         <span className="switch" aria-hidden />
       </label>
       <label className="setting toggle">
-        <span><b>{t('Help improve the AI')}</b><small>{t('Records your moves, with your name, so the Super Hard AI can learn from good players.')}</small></span>
+        <span><b>{t('Help improve the AI')}</b><small>{t('Records your moves so the Super Hard AI can learn from good players.')}</small></span>
         <input type="checkbox" checked={prefs.shareMoves !== false} onChange={(e) => { if (!e.target.checked) clearTraining(); onChange({ shareMoves: e.target.checked }); }} />
         <span className="switch" aria-hidden />
       </label>
