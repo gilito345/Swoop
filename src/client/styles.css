@@ -25,6 +25,9 @@
   --cw-md: clamp(40px, 11.6vw, 74px);
   --cw-sm: clamp(30px, 8vw, 48px);
   --cw-xs: clamp(17px, 5.2vw, 30px);
+  /* Opponents' table cards and the center pile have their own sizes so big screens can enlarge them. */
+  --cw-opp: var(--cw-xs);
+  --cw-pile: var(--cw-lg);
   --radius: 14px;
   color-scheme: dark;
 }
@@ -182,7 +185,8 @@ small, .muted { color: var(--muted); }
 .hand-count { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: .95rem; }
 .mini-back { width: 12px; height: 17px; border-radius: 2px; background: linear-gradient(135deg, #7b1e2b, #4a0f19); border: 1px solid var(--gold); display: inline-block; }
 .opp-table { display: flex; gap: 2px; flex-wrap: wrap; row-gap: 5px; }
-.slot-mini { position: relative; width: var(--cw-xs); height: calc(var(--cw-xs) * 1.42); }
+.slot-mini { position: relative; width: var(--cw-opp); height: calc(var(--cw-opp) * 1.42); }
+.slot-mini .card-xs { --w: var(--cw-opp); }
 .slot-mini .card { position: absolute; inset: 0; }
 .slot-mini .over { transform: translateY(-3px); }
 .slot-empty { display: block; width: 100%; height: 100%; border-radius: 4px; border: 1px dashed rgba(255,255,255,.14); }
@@ -194,15 +198,16 @@ small, .muted { color: var(--muted); }
 .timer { margin-left: auto; font-weight: 800; font-size: .8rem; background: rgba(0,0,0,.35); border-radius: 99px; padding: 2px 8px; color: var(--gold-soft); }
 .timer.urgent { color: #fff; background: var(--danger); animation: blink .6s infinite; }
 
-.center { grid-area: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: calc(var(--cw-lg) * 2.4); }
+.center { grid-area: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: calc(var(--cw-pile) * 2.4); }
 .pile-meta { display: flex; gap: 8px; font-size: .78rem; align-items: center; flex-wrap: wrap; justify-content: center; min-height: 22px; }
 .pile-foot { font-size: .68rem; }
 .run { background: rgba(216,180,90,.18); color: var(--gold-soft); border-radius: 99px; padding: 1px 8px; font-weight: 800; }
 .run-3 { background: var(--gold); color: #2a1e05; animation: pop .5s; }
-.pile { position: relative; width: calc(var(--cw-lg) * 2.2); height: calc(var(--cw-lg) * 1.42 + 18px); display: grid; place-items: center; }
-.pile.empty::before { content: ''; position: absolute; width: var(--cw-lg); height: calc(var(--cw-lg) * 1.42); border: 2px dashed rgba(216,180,90,.35); border-radius: 10px; }
+.pile { position: relative; width: calc(var(--cw-pile) * 2.2); height: calc(var(--cw-pile) * 1.42 + 18px); display: grid; place-items: center; }
+.pile .card-lg { --w: var(--cw-pile); }
+.pile.empty::before { content: ''; position: absolute; width: var(--cw-pile); height: calc(var(--cw-pile) * 1.42); border: 2px dashed rgba(216,180,90,.35); border-radius: 10px; }
 .pile-empty-label { font-size: .72rem; color: var(--muted); text-align: center; position: relative; }
-.pile .pile-card { position: absolute; --fan: translateX(calc(var(--i) * var(--cw-lg) * .2)) rotate(calc(var(--i) * 4deg)); transform: var(--fan); }
+.pile .pile-card { position: absolute; --fan: translateX(calc(var(--i) * var(--cw-pile) * .2)) rotate(calc(var(--i) * 4deg)); transform: var(--fan); }
 .card-in { animation: cardIn calc(.38s * var(--spd)) cubic-bezier(.2,.9,.3,1.2) both; }
 @keyframes cardIn { from { opacity: 0; transform: translateY(-40px) scale(1.25) rotate(-8deg); } }
 .reveal-flip { animation: flip calc(.6s * var(--spd)) ease-out both; }
@@ -372,6 +377,29 @@ small, .muted { color: var(--muted); }
   .felt { gap: 12px; padding: 8px 16px; }
   .opp { padding: 10px 12px; }
   .opp-name { font-size: .95rem; }
+}
+/* Big screens (iPad, unfolded phones): bigger opponent cards, a bigger pile and hand, and side players that
+   sit nearer the middle instead of leaving empty space. Sizes follow both width and height. */
+@media (min-width: 700px) and (min-height: 700px) {
+  :root {
+    --cw-opp: clamp(30px, min(4.6vw, 5.2vh), 60px);
+    --cw-pile: clamp(70px, min(9.5vw, 11vh), 128px);
+    --cw-lg: clamp(60px, min(8vw, 8.6vh), 108px);
+    --cw-md: clamp(54px, min(7vw, 7.6vh), 96px);
+  }
+  .felt { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px 20px; padding: 10px 20px; }
+  .opp-top { width: auto; min-width: min(100%, 360px); }
+  .opp-left { justify-self: end; }
+  .opp-right { justify-self: start; }
+  .opp-left, .opp-right { max-width: 100%; }
+  .opp { padding: 12px 16px; gap: 8px; }
+  .opp-name { font-size: 1.05rem; }
+  .opp-sub { font-size: .85rem; }
+  .opp-table { gap: 6px; flex-wrap: nowrap; }
+  .hand-count { font-size: 1.15rem; }
+  .mini-back { width: 16px; height: 23px; }
+  .pile-meta { font-size: .9rem; }
+  .pile-foot { font-size: .8rem; }
 }
 /* Landscape phones: short screens. Put my table cards beside my hand. */
 @media (orientation: landscape) and (max-height: 540px) {
