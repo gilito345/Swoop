@@ -33,7 +33,7 @@ describe('Spanish translations', () => {
   });
 
   it('cover the tutorial, rules, quick chat and server messages', () => {
-    const keys: string[] = [...QUICK_MESSAGES];
+    const keys: string[] = [...QUICK_MESSAGES, 'Easy', 'Medium', 'Hard', 'Super Hard', 'Off', 'On', 'Fast', 'Slow', 'Match phone'];
     for (const l of LESSONS) {
       keys.push(l.title, l.intro);
       for (const st of l.steps) { if (st.task) keys.push(st.task); keys.push(st.done); }
@@ -71,7 +71,7 @@ describe('Spanish wording', () => {
       expect(eventLine({ id: 2, type: 'collect', seat: 1, cards: cards('J'), collectedCount: 1, text: 'played a Jack and collected 1 card' }, 'Milo'))
         .toBe('Milo jugó una Jota y recogió 1 carta');
       expect(eventLine({ id: 3, type: 'swoop', seat: 0, swoopKind: 'special', cards: cards('10'), collectedCount: 0, text: '' }, 'Zara'))
-        .toBe('Zara SWOOP! 10 en una Pila vacía');
+        .toBe('Zara ¡SWOOP! Un 10 en una Pila vacía');
       expect(eventLine({ id: 4, type: 'pass', seat: 0, text: 'ended their turn' }, 'Zara')).toBe('Zara terminó su turno');
       expect(tServer('Only Kings can be added.')).toBe('Solo puedes agregar Reyes.');
       expect(tServer('Ava joined.')).toBe('Ava se unió.');
