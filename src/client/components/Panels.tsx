@@ -88,7 +88,7 @@ export function PersonalSettings({ prefs, onChange }: { prefs: Prefs; onChange: 
         </div>
       </div>
       <div className="setting">
-        <span><b>Dim cards</b><small>Softer grey card faces for dark rooms. "Match phone" follows your phone's dark mode.</small></span>
+        <span><b>Dark cards</b><small>Black card faces with white and red ink. "Match phone" follows your phone's dark mode.</small></span>
         <div className="seg">
           {([['off', 'Off'], ['on', 'On'], ['auto', 'Match phone']] as const).map(([v, label]) => (
             <button key={v} type="button" className={prefs.dimCards === v ? 'on' : ''} onClick={() => onChange({ dimCards: v })}>{label}</button>

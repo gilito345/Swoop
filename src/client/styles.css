@@ -442,10 +442,16 @@ small, .muted { color: var(--muted); }
 .felt-pick button.on { color: var(--gold-soft); }
 .felt-pick button.on .sw { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(216,180,90,.35); }
 
-/* ---------- dim cards (Settings → Dim cards) ---------- */
-[data-dim] { --valid: #3cae68; --collect: #e66f55; --red: #a3222a; }
-[data-dim] .card:not(.joker):not(.card-back) { background: linear-gradient(160deg, #d3ccbc 0%, #c6beac 55%, #b8b09d 100%); }
-[data-dim] .hc:not(.c3) { background: #c6beac; }
+/* ---------- dark cards (Settings → Dark cards): black faces, white and red ink ---------- */
+/* Only background / ink / border here, so the play, collect, Swoop and selected glows still apply on top. */
+[data-dim] { --valid: #3cae68; --collect: #e66f55; }
+[data-dim] .card:not(.joker):not(.card-back) { background: linear-gradient(160deg, #24262a 0%, #1b1c1f 60%, #151618 100%); color: #f1ede4; }
+[data-dim] .card:not(.joker):not(.card-back):not(.ten) { border-color: rgba(255,255,255,.32); }
+[data-dim] .card.red { color: #ff5a55; }
+[data-dim] .swoop-tag { color: var(--gold); }
+[data-dim] .card-back { border-color: #8a8478; }
+[data-dim] .hc:not(.c3) { background: #1d1e21; color: #f1ede4; border: 1px solid rgba(255,255,255,.3); }
+[data-dim] .hc.c2 { color: #ff5a55; border: 2px solid var(--gold); }
 [data-dim] .card.tone-swoop { box-shadow: 0 0 0 2px var(--gold), 0 0 8px rgba(216,180,90,.5); }
 [data-dim][data-cb] .card.tone-swoop { box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px #2a1e05, 0 0 0 6px var(--gold); }
-[data-dim] .card.ten { box-shadow: 0 0 0 1px #7a5a12 inset, 0 2px 6px rgba(216,180,90,.3); }
+[data-dim] .card.tone-dim { filter: brightness(.6); }
