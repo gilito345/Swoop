@@ -11,6 +11,7 @@ import { applyAppearance, onSystemDarkChange } from './lib/appearance';
 import { HostJoin, Menu, SoloSetup } from './screens/Menu';
 import { InviteBox, Lobby } from './screens/Lobby';
 import { Tutorial } from './screens/Tutorial';
+import { NetTiming } from './components/NetTiming';
 import { difficultyName, setLang, t, tServer } from './lib/i18n';
 
 declare const __STATIC__: boolean;
@@ -59,6 +60,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [showTiming, setShowTiming] = useState(false);
   const lastChatCount = useRef(0);
   useEffect(() => {
     const n = remote.chat.filter((m) => m.kind === 'text').length;
@@ -259,7 +261,7 @@ export default function App() {
               <span className="row-gap tb-side">
                 <button className="btn ghost tiny" onClick={() => setModal('rules')}>{t('Rules')}</button>
               </span>
-              <span className="tb-title">
+              <span className="tb-title" onClick={() => setShowTiming((v) => !v)}>
                 <span className={`conn ${remote.connected ? 'on' : 'off'}`} /> {t('Room {c} · Hand {n} · to {s}', { c: room.code, n: v.handNumber, s: v.settings.endScore })}
               </span>
               <span className="row-gap tb-side right">
@@ -269,6 +271,7 @@ export default function App() {
             </div>
           }
           side={<>
+            {showTiming && <NetTiming onClose={() => setShowTiming(false)} />}
             {!remote.connected && <div className="banner warn floating">{t('Connection lost - reconnecting… your seat and cards are safe.')}</div>}
             {prefs.showChat && <ReactionBubbles messages={remote.chat} mutedSeats={mutedSeats} enabled={prefs.showChat} />}
             <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} messages={remote.chat} enabled={room.settings.chatEnabled}

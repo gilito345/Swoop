@@ -4,6 +4,7 @@ import { chooseAction } from '../../shared/ai';
 import type { Ack, ChatMessage, JoinResult, RoomView } from '../../shared/protocol';
 import type { Action, GameSettings, GameState, PlayerView } from '../../shared/types';
 import { clearSession, loadSession, saveSession, saveSolo, type AnimSpeed, type SoloSave } from './storage';
+import { recordNet } from './netstats';
 import { callServer, configured, RoomSignals } from './supabase';
 
 export interface SeatMeta {
@@ -203,7 +204,10 @@ export function useRemote(enabled: boolean): RemoteApi {
   const request = useCallback(async <T,>(body: Record<string, unknown>): Promise<Reply<T>> => {
     let r: Reply<T>;
     try {
+      const t0 = performance.now();
       r = await callServer<Reply<T>>(body);
+      const t = (r as { t?: { s: number; db: number; cold: boolean } }).t;
+      recordNet({ op: String(body.op), at: Date.now(), rtt: Math.round(performance.now() - t0), s: t?.s, db: t?.db, cold: t?.cold });
       setConnected(true);
     } catch {
       setConnected(false);

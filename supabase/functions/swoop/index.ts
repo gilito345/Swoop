@@ -83,8 +83,24 @@ async function sendSignal(code: string, payload: Record<string, unknown>) {
   return out;
 }
 
+// Timing for the request being handled (Deno.serve handles one request per call; isolates may run a few
+// concurrently, so this is approximate, and only used for the in-app timing readout).
+let dbMs = 0;
+let requestsServed = 0;
+
+/** Run a background job after the reply has gone out (keeps the function alive until it finishes). */
+function inBackground(p: Promise<unknown>) {
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(p); else p.catch(() => {});
+}
+
 const repo = {
   async withRoom(code: string, fn: (row: any, presence: Record<string, number>, touch: (pid: string, at: number) => void) => Promise<any>) {
+    const t0 = performance.now();
+    try { return await this.withRoomTx(code, fn); } finally { dbMs += performance.now() - t0; }
+  },
+
+  async withRoomTx(code: string, fn: (row: any, presence: Record<string, number>, touch: (pid: string, at: number) => void) => Promise<any>) {
     return await sql.begin(async (tx: any) => {
       const rows = await tx`select data, version from public.swoop_rooms where code = ${code} for update`;
       const row = rows.length ? { data: parse(rows[0].data), version: Number(rows[0].version) } : null;
@@ -119,9 +135,9 @@ const repo = {
     });
   },
 
+  // Tell the other phones after replying, so the player who moved doesn't wait for it.
   async broadcast(code: string, version: number) {
-    const r = await sendSignal(code, { v: version });
-    if (!r.ok) console.error('broadcast failed', JSON.stringify(r));
+    inBackground(sendSignal(code, { v: version }).then((r) => { if (!r.ok) console.error('broadcast failed', JSON.stringify(r)); }));
   },
 
   async sweep() {
@@ -160,7 +176,13 @@ Deno.serve(async (req) => {
     if (body?.op === 'debug:realtime' && typeof body.code === 'string' && /^[A-Z0-9]{6}$/.test(body.code)) {
       return json({ ok: true, data: await sendSignal(body.code, { test: true }) });
     }
-    return json(await handleRequest(body, { repo, now: Date.now }));
+    const t0 = performance.now();
+    const cold = requestsServed++ === 0;
+    dbMs = 0;
+    const reply = await handleRequest(body, { repo, now: Date.now });
+    // Timings for the in-app readout: total time in the function, time inside the database, first request
+    // after the function started up ("cold").
+    return json({ ...reply, t: { s: Math.round(performance.now() - t0), db: Math.round(dbMs), cold } });
   } catch (e) {
     console.error(e);
     return json({ ok: false, error: 'Server error', code: 'server_error' }, 500);

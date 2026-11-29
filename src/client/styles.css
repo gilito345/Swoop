@@ -478,3 +478,13 @@ small, .muted { color: var(--muted); }
 .lang-pick { display: flex; justify-content: center; align-items: center; gap: 6px; color: var(--muted); font-size: .9rem; }
 .lang-pick button { background: none; border: 1px solid transparent; border-radius: 999px; color: var(--muted); padding: 4px 10px; font: inherit; font-weight: 600; cursor: pointer; }
 .lang-pick button.on { color: var(--gold-soft); border-color: rgba(216,180,90,.5); }
+
+/* ---------- hidden timing readout (tap the room title in an online game) ---------- */
+.net-timing { position: fixed; z-index: 45; top: calc(env(safe-area-inset-top) + 56px); left: 50%; transform: translateX(-50%); width: min(94vw, 360px);
+  background: var(--panel-solid); border: 1px solid rgba(216,180,90,.45); border-radius: 12px; padding: 10px 12px; font-size: .8rem; color: var(--text); box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+.net-timing .nt-head { font-weight: 700; margin-bottom: 6px; color: var(--gold-soft); }
+.net-timing table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.net-timing th, .net-timing td { text-align: right; padding: 2px 4px; }
+.net-timing th:first-child, .net-timing td:first-child { text-align: left; }
+.net-timing th { color: var(--muted); font-weight: 600; }
+.net-timing .nt-foot { margin-top: 6px; color: var(--muted); font-size: .72rem; }
