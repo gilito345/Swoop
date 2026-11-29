@@ -311,6 +311,7 @@ small, .muted { color: var(--muted); }
 .modal { width: min(100%, 460px); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto; background: linear-gradient(180deg, var(--modal-a), var(--modal-b)); border: 1px solid var(--gold); border-radius: 18px; padding: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: modalIn calc(.3s * var(--spd)) cubic-bezier(.2,1.2,.4,1) both; -webkit-user-select: text; user-select: text; }
 .modal.wide { width: min(100%, 720px); }
 .modal.small { width: min(100%, 380px); }
+.modal-head { margin-bottom: 14px; }
 .modal-head h2 { margin: 0; }
 @keyframes modalIn { from { transform: translateY(20px) scale(.96); opacity: 0; } }
 .rules p, .rules li { line-height: 1.5; font-size: .93rem; }
