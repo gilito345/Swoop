@@ -1,23 +1,17 @@
-# Downloads the recorded human moves (for improving the Super Hard AI) and a summary report.
-# Run it from the Actions tab ("Export AI training data" → Run workflow); the files appear as an artifact.
-# The data includes player names, so the artifact is kept for 7 days only.
-name: Export AI training data
+# Checks the recorded human moves (for improving the Super Hard AI) without publishing them.
+# This repository is public, so workflow logs and artifacts are readable by anyone: this job prints only counts,
+# never player names or positions, and uploads nothing. Look at the data itself through the Supabase dashboard,
+# the Supabase connector in Claude, or by running scripts/export-training.mjs on your own computer.
+name: Check AI training data
 
 on:
   workflow_dispatch:
-    inputs:
-      max_avg:
-        description: 'Good player: average points per hand at most'
-        default: '20'
-      min_hands:
-        description: 'Good player: at least this many hands recorded'
-        default: '3'
 
 permissions:
   contents: read
 
 jobs:
-  export:
+  check:
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -27,17 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Export
-        run: node scripts/export-training.mjs training-export.json
-      - name: Summarise
+      - name: Count records (no names or positions are printed)
         run: |
-          node scripts/analyze-training.mjs training-export.json --max-avg "${{ inputs.max_avg }}" --min-hands "${{ inputs.min_hands }}" --json dashboard > report.md
-          cat report.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: swoop-training-data
-          path: |
-            training-export.json
-            report.md
-            dashboard/*.json
-          retention-days: 7
+          node scripts/export-training.mjs "$RUNNER_TEMP/training-export.json" > /dev/null
+          node -e "const d=require(process.argv[1]); const real=(r)=>r.name!=='smoke-test'; const m=d.moves.filter(real), h=d.hands.filter(real); console.log('moves', m.length, '| hands', h.length, '| players', new Set([...m,...h].map(x=>x.name)).size, '| agreed with Super Hard', m.filter(x=>x.agreed===true||x.agreed==='t').length)" "$RUNNER_TEMP/training-export.json"
+          rm -f "$RUNNER_TEMP/training-export.json"

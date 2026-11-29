@@ -18,7 +18,7 @@ Swoop is a finished, tested web card game: a React/TypeScript client plus an aut
 - `src/client/lib/controllers.ts`: `useRemote` (heartbeat, ticks at `dueAt`, versioned views)
 - `.github/workflows/deploy.yml`: test → deploy function → build → Pages → smoke test
 - `src/shared/training.ts`: recording human moves vs Super Hard's top choice (online: roomcore/service → `swoop_moves` / `swoop_hands`; solo: `src/client/lib/training.ts` uploads batches via `log:upload`). Opt-out: Settings → Help improve the AI
-- `.github/workflows/export-training.yml` + `scripts/export-training.mjs` / `scripts/analyze-training.mjs`: download the recordings and summarise where good players disagree with Super Hard
+- `scripts/export-training.mjs` / `scripts/analyze-training.mjs`: download the recordings and summarise where good players disagree with Super Hard. The repo is PUBLIC: never print names or positions in Actions logs or artifacts (`.github/workflows/export-training.yml` prints counts only)
 
 ## Constraints that matter
 - The server is stateless. Every request loads the room under `select … for update`, applies one op plus at most one due automatic step (`runDue`), recomputes `dueAt` (`plan`), and saves only if something changed.
