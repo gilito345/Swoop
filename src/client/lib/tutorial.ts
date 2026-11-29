@@ -145,7 +145,7 @@ export const LESSONS: Lesson[] = [
       'Ava, Milo and Zara each played a 7. Look at the Pile.',
     steps: [
       {
-        task: 'Play your **7** to make four 7s in a row.',
+        task: 'Play your **7** to make four 7s in a row. It glows **gold**: cards that would complete four in a row always do.',
         check: (_b, a) => (happened(a, 'swoop') ? pass : no('Play the 7 to complete four of a kind.')),
         solve: (s) => ({ type: 'play', cardIds: idsOf(s, '7') }),
         done: 'SWOOP! Those cards are gone for good, and nobody has to pick them up.'

@@ -105,11 +105,24 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
   const selRank = selCards[0]?.rank;
   const addPhase = view.turnPhase === 'addMatching';
 
+  /**
+   * Would playing every card of this rank you have make four in a row on the Pile (a Swoop)?
+   * Counts matching cards already on top. Collects don't count: those pick up the Pile first.
+   */
+  function completesFour(rank: CardT['rank'], count = allMine.filter((x) => x.rank === rank).length): boolean {
+    if (isSwoopCard(rank)) return false;
+    const top = view.pile[view.pile.length - 1];
+    if (addPhase) return rank === view.addRank && view.run + count >= 4;
+    if (classifyForView(view, rank) !== 'normal') return false;
+    return (top?.rank === rank ? view.run : 0) + count >= 4;
+  }
+
   function toneFor(c: CardT): CardTone {
     if (!myTurn) return undefined;
-    if (addPhase) return c.rank === view.addRank ? 'valid' : 'dim';
+    if (addPhase) return c.rank === view.addRank ? (completesFour(c.rank) ? 'swoop' : 'valid') : 'dim';
     const k = classifyForView(view, c.rank);
-    return k === 'normal' ? 'valid' : k === 'collect' ? 'collect' : 'swoop';
+    if (k === 'normal') return completesFour(c.rank) ? 'swoop' : 'valid';
+    return k === 'collect' ? 'collect' : 'swoop';
   }
 
   function tapCard(c: CardT) {
@@ -169,6 +182,8 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
 
   const kind = selRank ? classifyForView(view, selRank) : null;
   const top = view.pile[view.pile.length - 1];
+  // The current selection itself makes four in a row.
+  const selSwoops = !!selRank && completesFour(selRank, selCards.length);
   const maxFourBlocked = !!selRank && view.settings.maxFourMatching && kind !== 'swoopCard' &&
     ((kind === 'normal' && top?.rank === selRank ? view.run : 0) + selCards.length > 4 || (addPhase && view.run + selCards.length > 4));
 
@@ -362,8 +377,8 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
             <button className="btn primary" disabled={busy} onClick={() => send({ type: 'mystery', slot: mystery })}>Reveal Mystery Card</button>
           )}
           {myTurn && selCards.length > 0 && (
-            <button className={`btn ${kind === 'collect' && !addPhase ? 'warn' : kind === 'swoopCard' ? 'gold' : 'primary'}`} disabled={busy || maxFourBlocked} onClick={playSelected}>
-              {addPhase ? `Add ${selCards.length}` : kind === 'collect' ? 'Collect Pile & Play' : kind === 'swoopCard' ? `SWOOP! (${selCards.length})` : `Play ${selCards.length}`}
+            <button className={`btn ${kind === 'collect' && !addPhase ? 'warn' : kind === 'swoopCard' || selSwoops ? 'gold' : 'primary'}`} disabled={busy || maxFourBlocked} onClick={playSelected}>
+              {addPhase ? (selSwoops ? `SWOOP! Add ${selCards.length}` : `Add ${selCards.length}`) : kind === 'collect' ? 'Collect Pile & Play' : kind === 'swoopCard' || selSwoops ? `SWOOP! (${selCards.length})` : `Play ${selCards.length}`}
             </button>
           )}
           {myTurn && addPhase && <button className="btn" disabled={busy} onClick={() => send({ type: 'pass' })}>End Turn</button>}
