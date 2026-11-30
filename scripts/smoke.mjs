@@ -123,6 +123,11 @@ const up = await call({ op: 'log:upload', payload: {
 } });
 if (!up.ok || up.data?.saved !== 2) fail(`move recording: ${up.error ?? JSON.stringify(up.data)}`);
 step('move recording saves to the database');
+// A full-size batch (phones send up to ~60 KB) must be accepted too.
+const filler = 'x'.repeat(9000);
+const bigUp = await call({ op: 'log:upload', payload: { moves: Array.from({ length: 6 }, () => ({ game: 'smoke', hand: 1, seat: 0, player: 'smoke', name: 'smoke-test', human: 'pass', ai: 'play 2x1', agreed: false, gap: 1, data: { note: filler } })) } });
+if (!bigUp.ok || bigUp.data?.saved !== 6) fail(`large move upload: ${bigUp.error ?? JSON.stringify(bigUp.data)}`);
+step('a large batch of recorded moves is accepted');
 
 // Timing (informational): how long requests take, and how much of that is database time. If the function
 // runs far from the database, "db" is hundreds of ms.

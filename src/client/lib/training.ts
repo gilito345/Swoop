@@ -24,8 +24,8 @@ function load(): Queue {
 }
 function store(q: Queue) {
   // Keep the queue small if uploads keep failing (offline, or no server on this site).
-  q.moves = q.moves.slice(-300);
-  q.hands = q.hands.slice(-100);
+  q.moves = q.moves.slice(-600);
+  q.hands = q.hands.slice(-200);
   try { localStorage.setItem(QUEUE, JSON.stringify(q)); } catch { /* storage full */ }
 }
 
@@ -55,23 +55,40 @@ export function recordSoloHand(state: GameState) {
 }
 
 let inFlight = false;
-/** Upload what's queued. Safe to call any time; does nothing offline or without a server. */
+let retryAfter = 0;
+const BATCH_BYTES = 60_000;
+
+/** Take records from the front of the queue until the batch would pass the size budget or count (at least one). */
+function batch<T>(items: T[], budget: number, max: number): T[] {
+  const out: T[] = [];
+  let used = 0;
+  for (const it of items) {
+    const n = JSON.stringify(it).length + 1;
+    if (out.length >= max || (out.length && used + n > budget)) break;
+    out.push(it);
+    used += n;
+  }
+  return out;
+}
+
+/** Upload what's queued, a batch at a time. Safe to call any time; does nothing offline or without a server. */
 export async function flushTraining() {
-  if (inFlight || !configured) return;
-  const q = load();
-  if (!q.moves.length && !q.hands.length) return;
-  const moves = q.moves.slice(0, 100);
-  const hands = q.hands.slice(0, 50);
+  if (inFlight || !configured || Date.now() < retryAfter) return;
   inFlight = true;
   try {
-    const r = await callServer<{ ok: boolean }>({ op: 'log:upload', payload: { moves, hands } });
-    if (r.ok) {
+    for (let round = 0; round < 10; round++) {
+      const q = load();
+      if (!q.moves.length && !q.hands.length) break;
+      const hands = batch(q.hands, 10_000, 50); // the server takes at most 50 hands and 100 moves per upload
+      const moves = batch(q.moves, BATCH_BYTES - JSON.stringify(hands).length, 100);
+      const r = await callServer<{ ok: boolean }>({ op: 'log:upload', payload: { moves, hands } });
+      if (!r.ok) { retryAfter = Date.now() + 60_000; break; } // try again in a minute, not on every move
       const now = load();
       now.moves = now.moves.slice(moves.length);
       now.hands = now.hands.slice(hands.length);
       store(now);
     }
-  } catch { /* try again later */ } finally { inFlight = false; }
+  } catch { retryAfter = Date.now() + 60_000; } finally { inFlight = false; }
 }
 
 /** Forget anything not yet uploaded (when the player switches recording off). */

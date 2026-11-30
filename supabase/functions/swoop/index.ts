@@ -210,9 +210,12 @@ Deno.serve(async (req) => {
     if (req.method === 'GET') return json({ ok: true, rooms: await repo.countRooms() });
     if (req.method !== 'POST') return json({ ok: false, error: 'Method not allowed', code: 'bad_request' }, 405);
     const text = await req.text();
-    if (text.length > 16_000) return json({ ok: false, error: 'Request too large', code: 'bad_request' }, 413);
+    // Game requests are small. Uploads of recorded solo moves (log:upload) carry positions, so they may be
+    // bigger; phones send them in batches of at most ~60 KB.
+    if (text.length > 400_000) return json({ ok: false, error: 'Request too large', code: 'bad_request' }, 413);
     let body: any;
     try { body = JSON.parse(text); } catch { return json({ ok: false, error: 'Invalid request', code: 'bad_request' }, 400); }
+    if (text.length > 16_000 && body?.op !== 'log:upload') return json({ ok: false, error: 'Request too large', code: 'bad_request' }, 413);
     // Diagnostics for the smoke test: send a test signal (no game data) and report how it went.
     if (body?.op === 'debug:realtime' && typeof body.code === 'string' && /^[A-Z0-9]{6}$/.test(body.code)) {
       return json({ ok: true, data: await sendSignal(body.code, { test: true }) });
