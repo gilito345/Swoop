@@ -168,7 +168,9 @@ const repo = {
       if (moves.length) {
         const rows = moves.map((m) => ({
           source: m.source, room: m.room ?? null, game: m.game, hand: m.hand, seat: m.seat, player: m.player, name: m.name,
-          human: m.human, ai: m.ai, agreed: m.agreed, gap: m.gap ?? null, data: m.data ? JSON.stringify(m.data) : null, difficulty: m.difficulty ?? null
+          human: m.human, ai: m.ai, agreed: m.agreed, gap: m.gap ?? null, data: m.data ? JSON.stringify(m.data) : null,
+          // Moves queued by an older app version have no difficulty; a saved position still says what it was.
+          difficulty: m.difficulty ?? m.data?.view?.settings?.aiDifficulty ?? null
         }));
         await sql`insert into public.swoop_moves ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'human', 'ai', 'agreed', 'gap', 'data', 'difficulty')}`;
       }
@@ -178,6 +180,18 @@ const repo = {
           won: h.won, points: h.points, total: h.total, place: h.place ?? null, difficulty: h.difficulty ?? null
         }));
         await sql`insert into public.swoop_hands ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'won', 'points', 'total', 'place', 'difficulty')}`;
+      }
+      // Fill in a missing difficulty from any saved position in the same game (uploads from older app versions).
+      const games = [...new Set([...moves, ...hands].filter((r) => !r.difficulty).map((r) => String(r.game)))];
+      if (games.length) {
+        await sql`with g as (select source, coalesce(room,'') as room, game, min((data::jsonb)->'view'->'settings'->>'aiDifficulty') as d
+                             from public.swoop_moves where data is not null and game = any(${games}) group by 1, 2, 3)
+                  update public.swoop_moves m set difficulty = g.d from g
+                  where m.difficulty is null and g.d is not null and m.source = g.source and coalesce(m.room,'') = g.room and m.game = g.game`;
+        await sql`with g as (select source, coalesce(room,'') as room, game, min(difficulty) as d
+                             from public.swoop_moves where difficulty is not null and game = any(${games}) group by 1, 2, 3)
+                  update public.swoop_hands h set difficulty = g.d from g
+                  where h.difficulty is null and h.source = g.source and coalesce(h.room,'') = g.room and h.game = g.game`;
       }
     })().catch((e) => { console.error('logTraining', e); if (wait) throw e; });
     if (wait) await job; else inBackground(job);
