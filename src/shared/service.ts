@@ -9,7 +9,7 @@
 import type { Ack, ChatMessage, JoinResult, RoomView } from './protocol';
 import { DEFAULT_TIMING, fail, newRoom, RoomOps, type RoomData, type Timing } from './roomcore';
 import { hashToken, isRoomCode, newToken, roomCode, sanitizeName } from './security';
-import { cleanUpload, type HandRecord, type MoveRecord } from './training';
+import { cleanNote, cleanUpload, type HandRecord, type MoveRecord, type NoteRecord } from './training';
 
 export interface RoomRow { data: RoomData; version: number }
 
@@ -33,6 +33,7 @@ export interface Repo {
    * Online games call it after replying (it may run in the background); uploads from phones pass wait=true.
    */
   logTraining?(moves: MoveRecord[], hands: HandRecord[], wait?: boolean): Promise<void>;
+  logNote?(note: NoteRecord): Promise<void>;
 }
 
 export interface Reply<T = unknown> extends Ack<T> {
@@ -67,6 +68,7 @@ export async function handleRequest(body: unknown, deps: Deps): Promise<Reply> {
   if (op === 'room:create') return create(p, deps, timing);
   if (op === 'room:join') return join(p, deps, timing);
   if (op === 'log:upload') return upload(p, deps);
+  if (op === 'log:note') return saveNote(p, deps);
   if (AUTH_OPS.has(op)) return authed(op, req.code, req.token, p, typeof req.v === 'number' ? req.v : null, deps, timing);
   return fail('bad_request', 'Unknown request.');
 }
@@ -166,6 +168,14 @@ async function authed(op: string, rawCode: unknown, token: unknown, p: any, know
   const t = training as RoomOps['training'] | null;
   if (t && (t.moves.length || t.hands.length) && changedVersion) await deps.repo.logTraining?.(t.moves, t.hands).catch(() => {});
   return reply;
+}
+
+/** A player's explanation of a move that surprised Super Hard. */
+async function saveNote(p: any, deps: Deps): Promise<Reply> {
+  const note = cleanNote(p);
+  if (!note || !deps.repo.logNote) return { ok: true, data: { saved: 0 } };
+  try { await deps.repo.logNote(note); } catch { return fail('server_error', 'Could not save.'); }
+  return { ok: true, data: { saved: 1 } };
 }
 
 /** Records from solo games, uploaded by phones in batches. */

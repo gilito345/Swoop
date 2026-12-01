@@ -2,7 +2,7 @@
 // Records queue up on the phone and are uploaded in small batches; switching off "Help improve the AI" in
 // Settings stops recording. See src/shared/training.ts for what a record holds.
 import type { Action, GameState, PlayerView } from '../../shared/types';
-import { handRecords, moveRecord, type HandRecord, type MoveRecord } from '../../shared/training';
+import { analyzeMove, handRecords, moveRecord, slimView, type HandRecord, type MoveRecord } from '../../shared/training';
 import { loadPrefs } from './storage';
 import { callServer, configured } from './supabase';
 
@@ -94,4 +94,53 @@ export async function flushTraining() {
 /** Forget anything not yet uploaded (when the player switches recording off). */
 export function clearTraining() {
   try { localStorage.removeItem(QUEUE); } catch { /* ignore */ }
+}
+
+// ---------------------------------------------------------------- "why did you play that?"
+/** Players asked to explain surprising moves (lower case). */
+const ASK_NAMES = ['gilito'];
+/** Only ask when Super Hard liked its own move at least this much more (its own scale; null = it didn't consider the move). */
+export const ASK_GAP = 20;
+
+export type Surprise = { view: PlayerView; action: Action; human: string; ai: string; gap: number | null; aiAction: Action };
+
+/** If this move (made from `view`) should prompt an explanation, the details; otherwise null. */
+export function surprisingMove(view: PlayerView, action: Action, name: string): Surprise | null {
+  if (!enabled() || !ASK_NAMES.includes(name.trim().toLowerCase())) return null;
+  const d = view.settings?.aiDifficulty;
+  if (d !== 'superhard' && d !== 'lookahead') return null;
+  let a;
+  try { a = analyzeMove(view, action); } catch { a = null; }
+  if (!a || a.agreed || (a.gap !== null && a.gap < ASK_GAP)) return null;
+  return { view, action, human: a.human, ai: a.ai, gap: a.gap, aiAction: a.aiAction };
+}
+
+/** Send an explanation (best effort). */
+export async function sendNote(s: Surprise, note: string, who2: { source: 'solo' | 'online'; player?: string; name: string }): Promise<boolean> {
+  if (!configured) return false;
+  try {
+    const r = await callServer<{ ok: boolean }>({ op: 'log:note', payload: {
+      source: who2.source, game: s.view.gameId, hand: s.view.handNumber, seat: s.view.seat, player: who2.player ?? deviceId(), name: who2.name,
+      difficulty: s.view.settings?.aiDifficulty, human: s.human, ai: s.ai, gap: s.gap, note,
+      data: { view: slimView(s.view), humanAction: s.action, aiAction: s.aiAction }
+    } });
+    return !!r?.ok;
+  } catch { return false; }
+}
+
+const WORDS = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+const NAMES: Record<string, string> = { A: 'Ace', J: 'Jack', Q: 'Queen', K: 'King', JK: 'Joker' };
+/** "collect Kx1" → "collect the Pile with a King". */
+export function prettyMove(label: string): string {
+  const [kind, rest = ''] = label.split(' ');
+  if (kind === 'mystery') return 'flip a Mystery Card';
+  if (kind === 'pass') return 'end the turn';
+  if (kind === 'add') return `add ${rest} more`;
+  const [rank, k] = rest.split('x');
+  const n = Number(k) || 1;
+  const name = NAMES[rank] ?? rank;
+  const cards = n === 1 ? `${WORDS[1]}${/^[AE8]/.test(name) ? 'n' : ''} ${name}` : `${WORDS[n] ?? n} ${name}s`;
+  if (kind === 'collect') return `collect the Pile with ${cards}`;
+  if (kind === 'swoop') return `Swoop with ${cards}`;
+  return `play ${cards}`;
 }

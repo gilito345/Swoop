@@ -62,5 +62,7 @@ export class MemoryRepo implements Repo {
   async broadcast(code: string, version: number) { this.broadcasts.push({ code, version }); }
   async sweep() {}
   async countRooms() { return this.rooms.size; }
+  notes: any[] = [];
+  async logNote(n: any) { this.notes.push(structuredClone(n)); }
   async logTraining(moves: MoveRecord[], hands: HandRecord[]) { this.moves.push(...structuredClone(moves)); this.hands.push(...structuredClone(hands)); }
 }

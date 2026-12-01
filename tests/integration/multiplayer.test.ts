@@ -302,6 +302,13 @@ describe('fair play and synchronisation', () => {
     expect(repo.moves).toHaveLength(1);
     expect(repo.moves[0].source).toBe('solo');
     expect(repo.hands).toHaveLength(1);
+    // Explanations of surprising moves
+    const n = await handleRequest({ op: 'log:note', payload: { game: 'g1', hand: 2, seat: 0, player: 'dev', name: 'Gilito', difficulty: 'superhard', human: 'collect Kx1', ai: 'play Qx1', gap: 40, note: '  I wanted the Kings  ' } }, deps);
+    expect(n.ok).toBe(true);
+    expect((repo as any).notes).toHaveLength(1);
+    expect((repo as any).notes[0].note).toBe('I wanted the Kings');
+    await handleRequest({ op: 'log:note', payload: { game: 'g1', note: '   ' } }, deps);
+    expect((repo as any).notes).toHaveLength(1);
   });
 
   it('mixed human + AI game plays to completion and supports a rematch in the same room', async () => {

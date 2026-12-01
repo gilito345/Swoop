@@ -6,6 +6,7 @@ import type { GameController } from '../lib/controllers';
 import { sfx } from '../lib/sound';
 import { Card, type CardTone } from './Card';
 import { Rich } from './Rich';
+import { prettyMove, sendNote, surprisingMove, type Surprise } from '../lib/training';
 
 type Pos = 'bottom' | 'left' | 'top' | 'right';
 const POS: Pos[] = ['bottom', 'left', 'top', 'right'];
@@ -34,6 +35,10 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
   const [selected, setSelected] = useState<string[]>([]);
   const [mystery, setMystery] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<null | { ids: string[] }>(null);
+  // "This was a surprising move" prompt (selected players only; see surprisingMove).
+  const [surprise, setSurprise] = useState<Surprise | null>(null);
+  const [why, setWhy] = useState('');
+  const [quietGame, setQuietGame] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [fx, setFx] = useState<Fx[]>([]);
   const [banner, setBanner] = useState<{ id: number; text: string; sub?: string } | null>(null);
@@ -175,11 +180,25 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
   }
 
   async function send(a: Parameters<GameController['act']>[0]) {
+    const before = view;
     setBusy(true);
     const r = await ctl.act(a);
     setBusy(false);
     if (!r.ok) { sfx.error(); toast(r.error ?? t('That move is not allowed.')); }
+    else if (!surprise && quietGame !== before.gameId) {
+      const s = surprisingMove(before, a, ctl.seats[ctl.mySeat]?.name ?? '');
+      if (s) { setWhy(''); setSurprise(s); }
+    }
     return r;
+  }
+
+  function closeSurprise(save: boolean) {
+    const s = surprise;
+    setSurprise(null);
+    if (save && s && why.trim()) {
+      void sendNote(s, why.trim(), { source: ctl.multiplayer ? 'online' : 'solo', player: ctl.multiplayer ? ctl.seats[ctl.mySeat]?.playerId : undefined, name: ctl.seats[ctl.mySeat]?.name ?? '' })
+        .then((ok) => toast(ok ? t('Thanks - saved for the AI analysis.') : t("Couldn't save that - check your connection.")));
+    }
   }
 
   const kind = selRank ? classifyForView(view, selRank) : null;
@@ -422,6 +441,21 @@ export function Table({ ctl, sortMode, onSortMode, topBar, overlay, side, onRepl
               <button className="btn ghost" onClick={() => setConfirm(null)}>{t('Cancel')}</button>
               <button className="btn warn" onClick={() => { const ids = confirm.ids; setConfirm(null); void send({ type: 'play', cardIds: ids, collect: true }); }}>{t('Collect & Play')}</button>
             </div>
+          </div>
+        </div>
+      )}
+      {surprise && (
+        <div className="modal-back">
+          <div className="modal small surprise" role="dialog" aria-label={t('Surprising move')}>
+            <h3>🤔 {t('Surprising move')}</h3>
+            <p>{t('This was a surprising move, care to explain your logic behind it?')}</p>
+            <p className="muted tiny-text">You chose to <b>{prettyMove(surprise.human)}</b>. Super Hard would {prettyMove(surprise.ai)}.</p>
+            <textarea className="why-box" value={why} maxLength={1000} rows={4} autoFocus placeholder={t('What were you thinking?')} onChange={(e) => setWhy(e.target.value)} />
+            <div className="row-end">
+              <button className="btn ghost" onClick={() => closeSurprise(false)}>{t('Skip')}</button>
+              <button className="btn primary" disabled={!why.trim()} onClick={() => closeSurprise(true)}>{t('Send')}</button>
+            </div>
+            <button className="link-btn quiet-link" onClick={() => { setQuietGame(view.gameId); closeSurprise(false); }}>{t("Don't ask again this game")}</button>
           </div>
         </div>
       )}

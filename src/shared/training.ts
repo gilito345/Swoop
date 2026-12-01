@@ -137,3 +137,36 @@ export function cleanUpload(body: { moves?: unknown; hands?: unknown }): { moves
   }
   return { moves, hands };
 }
+
+// ---------------------------------------------------------------- explanations ("why did you play that?")
+/** A player's own explanation of a move Super Hard wouldn't have made. */
+export interface NoteRecord {
+  source: 'solo' | 'online';
+  room?: string;
+  game: string;
+  hand: number;
+  seat: number;
+  player: string;
+  name: string;
+  difficulty?: string;
+  human: string;
+  ai: string;
+  gap: number | null;
+  note: string;
+  data?: { view: PlayerView; humanAction: Action; aiAction: Action };
+}
+
+/** Validate and trim an explanation sent by a phone. Returns null if it's malformed or empty. */
+export function cleanNote(x: unknown): NoteRecord | null {
+  if (!x || typeof x !== 'object') return null;
+  const n = x as Record<string, unknown>;
+  const note = str(n.note, 1000).trim();
+  if (!note) return null;
+  const data = n.data && JSON.stringify(n.data).length <= 12_000 ? n.data as NoteRecord['data'] : undefined;
+  return {
+    source: n.source === 'online' ? 'online' : 'solo', ...(typeof n.room === 'string' ? { room: str(n.room, 12) } : {}),
+    game: str(n.game, 40), hand: int(n.hand), seat: int(n.seat), player: str(n.player, 40), name: str(n.name, 24),
+    ...level(n.difficulty), human: str(n.human, 40), ai: str(n.ai, 40), gap: Number.isFinite(n.gap) ? Number(n.gap) : null, note,
+    ...(data ? { data } : {})
+  };
+}

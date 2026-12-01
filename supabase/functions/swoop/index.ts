@@ -51,6 +51,15 @@ alter table public.swoop_moves add column if not exists difficulty text;
 alter table public.swoop_hands add column if not exists difficulty text;
 alter table public.swoop_hands add column if not exists margin integer;
 alter table public.swoop_hands enable row level security;
+-- Players' explanations of moves Super Hard wouldn't have made (asked of selected players only).
+create table if not exists public.swoop_notes (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  source text not null, room text, game text not null, hand integer not null, seat integer not null,
+  player text not null, name text not null, difficulty text,
+  human text not null, ai text not null, gap real, note text not null, data text
+);
+alter table public.swoop_notes enable row level security;
 `;
 
 const sql = postgres(Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3, idle_timeout: 20, connect_timeout: 10 });
@@ -198,6 +207,12 @@ const repo = {
     if (wait) await job; else inBackground(job);
   },
 
+  async logNote(n: any) {
+    await sql`insert into public.swoop_notes (source, room, game, hand, seat, player, name, difficulty, human, ai, gap, note, data)
+              values (${n.source}, ${n.room ?? null}, ${n.game}, ${n.hand}, ${n.seat}, ${n.player}, ${n.name}, ${n.difficulty ?? null},
+                      ${n.human}, ${n.ai}, ${n.gap ?? null}, ${n.note}, ${n.data ? JSON.stringify(n.data) : null})`;
+  },
+
   async sweep() {
     // Rooms idle for 6 hours, or with nobody around for 30 minutes, are closed (like the original server).
     await sql`delete from public.swoop_rooms r
@@ -232,7 +247,7 @@ Deno.serve(async (req) => {
     if (text.length > 400_000) return json({ ok: false, error: 'Request too large', code: 'bad_request' }, 413);
     let body: any;
     try { body = JSON.parse(text); } catch { return json({ ok: false, error: 'Invalid request', code: 'bad_request' }, 400); }
-    if (text.length > 16_000 && body?.op !== 'log:upload') return json({ ok: false, error: 'Request too large', code: 'bad_request' }, 413);
+    if (text.length > 16_000 && body?.op !== 'log:upload' && body?.op !== 'log:note') return json({ ok: false, error: 'Request too large', code: 'bad_request' }, 413);
     // Diagnostics for the smoke test: send a test signal (no game data) and report how it went.
     if (body?.op === 'debug:realtime' && typeof body.code === 'string' && /^[A-Z0-9]{6}$/.test(body.code)) {
       return json({ ok: true, data: await sendSignal(body.code, { test: true }) });
