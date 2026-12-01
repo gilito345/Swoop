@@ -99,8 +99,8 @@ export function clearTraining() {
 // ---------------------------------------------------------------- "why did you play that?"
 /** Players asked to explain surprising moves (lower case). */
 const ASK_NAMES = ['gilito'];
-/** Only ask when Super Hard liked its own move at least this much more (its own scale; null = it didn't consider the move). */
-export const ASK_GAP = 20;
+/** Only ask when Super Hard liked its own move at least this much more (its own scale; 0 = every disagreement). */
+export const ASK_GAP = 0;
 
 export type Surprise = { view: PlayerView; action: Action; human: string; ai: string; gap: number | null; aiAction: Action };
 
