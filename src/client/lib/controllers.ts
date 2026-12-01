@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyAction, createGame, EngineError, nextHand, viewFor } from '../../shared/engine';
 import { chooseAction } from '../../shared/ai';
+import { CardMemory } from '../../shared/memory';
 import type { Ack, ChatMessage, JoinResult, RoomView } from '../../shared/protocol';
 import type { Action, GameSettings, GameState, PlayerView } from '../../shared/types';
 import { clearSession, loadPrefs, loadSession, saveSession, saveSolo, type AnimSpeed, type SoloSave } from './storage';
@@ -97,7 +98,8 @@ export function useSoloGame(save: SoloSave | null, speed: AnimSpeed, paused: boo
       if (cur.phase !== 'playing' || cur.current === 0) return;
       const seat = cur.current;
       const next = structuredClone(cur);
-      applyAction(next, seat, chooseAction(viewFor(next, seat), next.settings.aiDifficulty));
+      const view = viewFor(next, seat);
+      applyAction(next, seat, chooseAction(view, next.settings.aiDifficulty, Math.random, CardMemory.fromLog(next.log, view)));
       if (next.phase !== 'playing') recordSoloHand(next);
       stateRef.current = next;
       commit();

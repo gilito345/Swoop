@@ -1,4 +1,5 @@
 // Strategic AI. Works ONLY from a PlayerView, so it never sees hidden cards, mystery values or undealt cards.
+import type { CardMemory } from './memory.js';
 import { cardPoints, isSwoopCard, rankOrder, RANKS, topRun } from './engine.js';
 import type { Action, Card, Difficulty, PlayerView, Rank } from './types.js';
 
@@ -18,15 +19,19 @@ const ALL_RANKS: Rank[] = [...RANKS, 'JK'];
  *  - Smart 10s/Jokers: never burn them on an empty pile, play one at a time, and save them for a Pile whose
  *    collection would add turns; dump them when an opponent has 4 or fewer cards or we're nearly out.
  *    (Hoarding them completely tested worse: using one instead of a weak play is still good.)
+ *  - Card memory: remembers who collected which cards (public), avoids leaving a run the next player can
+ *    finish into a Swoop, and leaves a card the next player is known to be unable to follow.
  * In AI-vs-AI simulations Super Hard beats Hard in about 99% of games, and the smart-10s version beats
- * the earlier "dump them early" Super Hard in about 59% of games.
+ * the earlier "dump them early" Super Hard in about 59% of games. Card memory adds about 53% vs 47%.
  */
 export const TUNE = {
   track: true, risk: true, collectBonus: true, noise: true,
   saveLow: true, slRank: 1.5, slOffset: 8, mysBoost: 30, swoopBoost: 27, collectBoost: 10,
   freeCollect: true, fcRank: 0.5, fcPts: 0.5, fcFlat: 2,
   // Smart 10s/Jokers (Super Hard): save them for a Pile that would cost turns to pick up, dump them when someone is low.
-  smartSwoop: true, ssBase: 6, ssTurn: 14, ssPts: 0.25, ssLen: 1.2, ssExtra: 8, ssIdle: 30, ssDanger: 4, ssMine: 4, ssEmpty: -10
+  smartSwoop: true, ssBase: 6, ssTurn: 14, ssPts: 0.25, ssLen: 1.2, ssExtra: 8, ssIdle: 30, ssDanger: 4, ssMine: 4, ssEmpty: -10,
+  // Card memory: remember who collected which cards (needs a CardMemory passed in).
+  mem: true, memSwoop: 25, memForce: 15
 };
 
 /**
@@ -66,8 +71,8 @@ function pickCards(available: { card: Card; faceUp: boolean }[], rank: Rank, k: 
     .map((a) => a.card);
 }
 
-export function chooseAction(view: PlayerView, difficulty: Difficulty, rand: () => number = Math.random): Action {
-  const cands = candidates(view, difficulty);
+export function chooseAction(view: PlayerView, difficulty: Difficulty, rand: () => number = Math.random, mem?: CardMemory): Action {
+  const cands = candidates(view, difficulty, mem);
   const hardish = difficulty === 'hard' || difficulty === 'superhard';
   if (!cands.length) throw new Error('AI has no legal action');
   let noise = difficulty === 'easy' ? 14 : difficulty === 'medium' || !TUNE.noise || !hardish ? 3 : 0.5;
@@ -84,7 +89,7 @@ export function chooseAction(view: PlayerView, difficulty: Difficulty, rand: () 
   return best.action;
 }
 
-export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[] {
+export function candidates(view: PlayerView, difficulty: Difficulty, mem?: CardMemory): Candidate[] {
   const seat = view.seat!;
   const me = view.players[seat];
   const hand = me.hand ?? [];
@@ -130,6 +135,26 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
       }
     }
     return out;
+  }
+
+  // Card memory (Super Hard): what the next player is known to hold (collected cards + face-up table cards).
+  const nextSeat = (seat + 1) % 4;
+  const nextP = view.players[nextSeat];
+  const useMem = !!mem && difficulty === 'superhard' && TUNE.mem;
+  const nextHas = (r: Rank) => (mem?.known[nextSeat].get(r) ?? 0) + nextP.table.filter((t) => t.faceUp?.rank === r).length;
+  const nextFullyKnown = useMem && mem!.knownCount(nextSeat) >= nextP.handCount && !nextP.table.some((t) => t.mysteryAvailable);
+  /** Adjustment for leaving `rank` on top with a run of `runAfter`, given what the next player holds. */
+  function memAdjust(rank: Rank, runAfter: number): number {
+    if (!useMem || runAfter >= 4) return 0;
+    let adj = 0;
+    if (nextHas(rank) >= 4 - runAfter) adj -= TUNE.memSwoop; // they could finish the four and Swoop
+    if (nextFullyKnown) {
+      const ranks = new Set<Rank>([...mem!.known[nextSeat].entries()].filter(([, n]) => n > 0).map(([r]) => r));
+      for (const t of nextP.table) if (t.faceUp) ranks.add(t.faceUp.rank);
+      const canFollow = [...ranks].some((r) => isSwoopCard(r) || rankOrder(r) <= rankOrder(rank));
+      if (!canFollow) adj += TUNE.memForce; // they'll have to pick up the Pile
+    }
+    return adj;
   }
 
   function threeRisk(rank: Rank): number {
@@ -209,6 +234,7 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
           if (runAfter === 3) score -= threeRisk(rank);
           if (!top) score += g.total * 1.5; // lead with sets
         }
+        score += memAdjust(rank, runAfter);
         out.push({ action: { type: 'play', cardIds: cs.map((c) => c.id) }, score, label: `play ${rank}x${k}` });
       } else {
         // Collecting the pile. Count how many of this rank we'd hold after collecting.
@@ -236,6 +262,7 @@ export function candidates(view: PlayerView, difficulty: Difficulty): Candidate[
         }
         if (difficulty === 'easy' && hasNormal) s -= 30;
         if (saveLow) s += TUNE.collectBoost;
+        s += memAdjust(rank, k);
         out.push({ action: { type: 'play', cardIds: cs.map((c) => c.id), collect: true }, score: s, label: `collect ${rank}x${k}` });
       }
     }

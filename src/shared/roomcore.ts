@@ -10,6 +10,7 @@
 //    last ping is recent (`staleMs`).
 import { applyAction, createGame, EngineError, nextHand, viewFor } from './engine';
 import { chooseAction } from './ai';
+import { CardMemory } from './memory';
 import { AVATARS, QUICK_MESSAGES, REACTIONS } from './protocol';
 import type { Ack, ChatMessage, RoomPhase, RoomView, SeatView } from './protocol';
 import { DEFAULT_SETTINGS } from './types';
@@ -490,7 +491,8 @@ export class RoomOps {
     const g = room.game!;
     const seatIdx = g.current;
     if (auto.timeout) this.system(`${room.seats[seatIdx].name} ran out of time - auto-play.`);
-    const action = chooseAction(viewFor(g, seatIdx), auto.difficulty);
+    const view = viewFor(g, seatIdx);
+    const action = chooseAction(view, auto.difficulty, Math.random, CardMemory.fromLog(g.log, view));
     const err = this.apply(seatIdx, action);
     if (err) console.error('AI produced invalid action', err, action);
   }

@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, nextHand, viewFor } from '../../src/shared/engine';
 import { candidates, chooseAction, TUNE, turnsToClear } from '../../src/shared/ai';
+import { CardMemory } from '../../src/shared/memory';
 import type { Difficulty, Rank } from '../../src/shared/types';
 import { cards, scenario } from './helpers';
 
@@ -98,5 +99,26 @@ describe('10s and Jokers (Super Hard)', () => {
   it('dumps its 10s when an opponent is about to go out', () => {
     const s = scenario({ players: [{ hand: cards('10', '10', '4', '6', '9', 'K'), faceUp: [], mystery: [] }, { hand: cards('5', '6') }, opp, opp] });
     expect(best(s, 'superhard')).toBe('swoop 10x2');
+  });
+});
+
+describe('card memory', () => {
+  const c = (rank: string, i: number) => ({ id: `${rank}-${i}`, rank, suit: 'S' }) as any;
+  const ev = (id: number, type: string, seat: number, cards?: any[], extra: object = {}) => ({ id, type, seat, cards, text: '', ...extra }) as any;
+  const view = { players: [0, 1, 2, 3].map(() => ({ handCount: 10, table: [], totalCards: 10 })) } as any;
+  it('remembers collected cards and forgets them once played', () => {
+    const log = [ev(1, 'deal', 0), ev(2, 'play', 0, [c('5', 1), c('5', 2)]), ev(3, 'play', 1, [c('3', 1)]),
+      ev(4, 'collect', 2, [c('K', 1)], { collectedCount: 3 }), ev(5, 'play', 3, [c('9', 1)])];
+    let m = CardMemory.fromLog(log, view);
+    expect(m.known[2].get('5')).toBe(2);
+    expect(m.known[2].get('3')).toBe(1);
+    m = CardMemory.fromLog([...log, ev(6, 'collect', 0, [c('Q', 1)]), ev(7, 'play', 1, [c('Q', 2)]), ev(8, 'play', 2, [c('5', 3)])], view);
+    expect(m.known[2].get('5')).toBe(1); // played one of them
+    expect(m.known[0].get('K')).toBe(1); // collected K + 9
+    expect(m.known[0].get('9')).toBe(1);
+  });
+  it('a new hand starts with nothing known', () => {
+    const m = CardMemory.fromLog([ev(1, 'deal', 0), ev(2, 'play', 0, [c('5', 1)]), ev(3, 'collect', 1, [c('K', 1)]), ev(4, 'deal', 1)], view);
+    expect(m.knownCount(1)).toBe(0);
   });
 });
