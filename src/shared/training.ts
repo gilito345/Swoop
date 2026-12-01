@@ -23,7 +23,7 @@ export interface MoveRecord {
   agreed: boolean;
   /** How much better Super Hard scored its own choice than the human's (0 when they agree; null if unknown). */
   gap: number | null;
-  /** AI level of the game (easy / medium / hard / superhard). */
+  /** AI level of the game (easy / medium / hard / superhard / lookahead). */
   difficulty?: string;
   /** Disagreements only: the position as the player saw it, plus both actions, for replaying later. */
   data?: { view: PlayerView; humanAction: Action; aiAction: Action };
@@ -40,7 +40,7 @@ export interface HandRecord {
   won: boolean;
   points: number;
   total: number;
-  /** AI level of the game (easy / medium / hard / superhard). */
+  /** AI level of the game (easy / medium / hard / superhard / lookahead). */
   difficulty?: string;
   /** Set on the last hand of a game: final place (1-4). */
   place?: number;
@@ -111,7 +111,7 @@ export function handRecords(state: GameState, seats: { seat: number; player: str
 // ---------------------------------------------------------------- checking uploads (solo games)
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 const int = (v: unknown) => (Number.isFinite(v) ? Math.trunc(v as number) : 0);
-const level = (v: unknown) => (['easy', 'medium', 'hard', 'superhard'].includes(v as string) ? { difficulty: v as string } : {});
+const level = (v: unknown) => (['easy', 'medium', 'hard', 'superhard', 'lookahead'].includes(v as string) ? { difficulty: v as string } : {});
 
 /** Validate and trim records sent by a phone. Anything malformed is dropped. */
 export function cleanUpload(body: { moves?: unknown; hands?: unknown }): { moves: MoveRecord[]; hands: HandRecord[] } {

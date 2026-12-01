@@ -122,3 +122,20 @@ describe('card memory', () => {
     expect(m.knownCount(1)).toBe(0);
   });
 });
+
+describe('look ahead (secret difficulty)', () => {
+  it('always picks a legal move and finishes hands', async () => {
+    const { lookaheadAction, LOOK } = await import('../../src/shared/lookahead');
+    const saved = { ...LOOK };
+    Object.assign(LOOK, { rollouts: 4, budgetMs: 0 });
+    let seed = 42;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const st = createGame({ endScore: 100, aiDifficulty: 'lookahead' }, (n) => Math.floor(rand() * n), 0);
+    for (let guard = 0; st.phase === 'playing' && guard < 2000; guard++) {
+      const v = viewFor(st, st.current);
+      applyAction(st, st.current, lookaheadAction(v, CardMemory.fromLog(st.log, v), rand));
+    }
+    Object.assign(LOOK, saved);
+    expect(st.phase).not.toBe('playing');
+  });
+});

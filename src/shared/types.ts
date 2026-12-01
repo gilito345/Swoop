@@ -10,8 +10,12 @@ export interface Card {
   suit: Suit;
 }
 
-/** 'superhard' is Hard plus the "keep your low cards for later" strategy (src/shared/ai.ts). */
-export type Difficulty = 'easy' | 'medium' | 'hard' | 'superhard';
+/**
+ * 'superhard' is Hard plus the "keep your low cards for later" strategy (src/shared/ai.ts).
+ * 'lookahead' is the secret level: Super Hard that plays out the rest of the hand before each move
+ * (src/shared/lookahead.ts). Unlocked by keeping the Super Hard pop-up open for 15 seconds.
+ */
+export type Difficulty = 'easy' | 'medium' | 'hard' | 'superhard' | 'lookahead';
 
 export interface GameSettings {
   /** Original rule: a single play may not push the matching run above four cards. */

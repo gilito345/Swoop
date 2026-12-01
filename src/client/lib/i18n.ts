@@ -97,7 +97,7 @@ export function describeCards(cards: Card[], fromTable = 0): string {
 }
 
 export function difficultyName(d: Difficulty): string {
-  return t(({ easy: 'Easy', medium: 'Medium', hard: 'Hard', superhard: 'Super Hard' } as const)[d]);
+  return t(({ easy: 'Easy', medium: 'Medium', hard: 'Hard', superhard: 'Super Hard', lookahead: 'Look Ahead' } as const)[d]);
 }
 
 // ---------------------------------------------------------------- activity log lines
