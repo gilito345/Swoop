@@ -44,6 +44,8 @@ export interface HandRecord {
   difficulty?: string;
   /** Set on the last hand of a game: final place (1-4). */
   place?: number;
+  /** Set on the last hand of a game: the best opponent's final score minus this player's (positive = beat everyone by that much). */
+  margin?: number;
 }
 
 /** A short description of an action from the player's point of view, matching the AI's candidate labels. */
@@ -99,7 +101,10 @@ export function handRecords(state: GameState, seats: { seat: number; player: str
   return seats.map(({ seat, player, name }) => ({
     ...base, game: state.gameId, hand: r.handNumber, seat, player, name, difficulty: state.settings?.aiDifficulty,
     won: r.winner === seat, points: r.penalties[seat], total: r.totals[seat],
-    ...(state.gameResult ? { place: state.gameResult.rankings.find((x) => x.seat === seat)?.place } : {})
+    ...(state.gameResult ? {
+      place: state.gameResult.rankings.find((x) => x.seat === seat)?.place,
+      margin: Math.min(...r.totals.filter((_, s) => s !== seat)) - r.totals[seat]
+    } : {})
   }));
 }
 
@@ -127,7 +132,7 @@ export function cleanUpload(body: { moves?: unknown; hands?: unknown }): { moves
     const x = h as Record<string, unknown>;
     hands.push({
       source: 'solo', game: str(x.game, 40), hand: int(x.hand), seat: int(x.seat), player: str(x.player, 40), name: str(x.name, 24),
-      ...level(x.difficulty), won: x.won === true, points: int(x.points), total: int(x.total), ...(Number.isFinite(x.place) ? { place: int(x.place) } : {})
+      ...level(x.difficulty), won: x.won === true, points: int(x.points), total: int(x.total), ...(Number.isFinite(x.place) ? { place: int(x.place) } : {}), ...(Number.isFinite(x.margin) ? { margin: int(x.margin) } : {})
     });
   }
   return { moves, hands };

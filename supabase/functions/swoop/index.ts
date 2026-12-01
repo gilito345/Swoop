@@ -49,6 +49,7 @@ create index if not exists swoop_hands_game_idx on public.swoop_hands (game, han
 alter table public.swoop_moves enable row level security;
 alter table public.swoop_moves add column if not exists difficulty text;
 alter table public.swoop_hands add column if not exists difficulty text;
+alter table public.swoop_hands add column if not exists margin integer;
 alter table public.swoop_hands enable row level security;
 `;
 
@@ -177,9 +178,9 @@ const repo = {
       if (hands.length) {
         const rows = hands.map((h) => ({
           source: h.source, room: h.room ?? null, game: h.game, hand: h.hand, seat: h.seat, player: h.player, name: h.name,
-          won: h.won, points: h.points, total: h.total, place: h.place ?? null, difficulty: h.difficulty ?? null
+          won: h.won, points: h.points, total: h.total, place: h.place ?? null, margin: h.margin ?? null, difficulty: h.difficulty ?? null
         }));
-        await sql`insert into public.swoop_hands ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'won', 'points', 'total', 'place', 'difficulty')}`;
+        await sql`insert into public.swoop_hands ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'won', 'points', 'total', 'place', 'margin', 'difficulty')}`;
       }
       // Fill in a missing difficulty from any saved position in the same game (uploads from older app versions).
       const games = [...new Set([...moves, ...hands].filter((r) => !r.difficulty).map((r) => String(r.game)))];
