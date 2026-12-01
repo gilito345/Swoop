@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Table } from './components/Table';
-import { GameOver, HandSummary, Modal, RulesContent } from './components/Overlays';
+import { GameOver, HandSummary, Modal, RulesContent, ScoreSheet } from './components/Overlays';
 import { ChatPanel, ConfirmButton, PersonalSettings, ReactionBubbles, RuleSettings, StatsView } from './components/Panels';
 import { newSoloGame, remoteController, SPEED_FACTOR, useRemote, useSoloGame } from './lib/controllers';
 import { setSoundEnabled } from './lib/sound';
@@ -18,7 +18,7 @@ import { difficultyName, setLang, t, tServer } from './lib/i18n';
 declare const __STATIC__: boolean;
 
 type Screen = 'menu' | 'solo-setup' | 'solo' | 'host' | 'join' | 'mp' | 'tutorial';
-type ModalKind = 'rules' | 'settings' | 'stats' | 'pause' | 'gameMenu' | 'leave' | 'invite' | 'tutorialOffer' | null;
+type ModalKind = 'score' | 'rules' | 'settings' | 'stats' | 'pause' | 'gameMenu' | 'leave' | 'invite' | 'tutorialOffer' | null;
 
 export default function App() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
@@ -53,7 +53,7 @@ export default function App() {
   const [returnTo, setReturnTo] = useState<'pause' | 'gameMenu' | null>(null);
   const openFromMenu = (m: ModalKind) => { if (modal === 'pause' || modal === 'gameMenu') setReturnTo(modal); setModal(m); };
   const closeSub = () => { setModal(returnTo); setReturnTo(null); };
-  const soloPaused = screen !== 'solo' || modal === 'pause' || (returnTo === 'pause' && modal !== null);
+  const soloPaused = screen !== 'solo' || modal === 'pause' || modal === 'score' || (returnTo === 'pause' && modal !== null);
   const solo = useSoloGame(screen === 'solo' ? soloSave : null, prefs.animSpeed, soloPaused, prefs.avatar);
 
   // ---------------------------------------------------------------- multiplayer
@@ -208,7 +208,7 @@ export default function App() {
       <Table ctl={ctl} sortMode={prefs.sortMode} onSortMode={(sortMode) => setPrefs({ sortMode })} toast={toast}
         topBar={
           <div className="topbar">
-            <button className="btn ghost tiny tb-side" onClick={() => setModal('rules')}>{t('Rules')}</button>
+            <button className="btn ghost tiny tb-side" onClick={() => setModal('score')}>{t('Score')}</button>
             <span className="tb-title">{t('Hand {n} · to {s} · {d} AI', { n: v.handNumber, s: v.settings.endScore, d: difficultyName(v.settings.aiDifficulty) })}</span>
             <button className="btn ghost tiny tb-side" onClick={() => setModal('pause')} aria-label={t('Pause')}>❚❚ {t('Pause')}</button>
           </div>
@@ -222,6 +222,7 @@ export default function App() {
                 <button className="btn primary" onClick={() => { clearSolo(); startSolo(); }}>{t('Play again')}</button>
               </>} />
             )}
+            {modal === 'score' && <Modal title={t('Score')} onClose={() => setModal(null)} wide><ScoreSheet view={v} seats={ctl.seats} mySeat={0} /></Modal>}
             {modal === 'pause' && (
               <Modal title={t('Paused')} onClose={() => setModal(null)}>
                 <div className="stack">
@@ -261,7 +262,7 @@ export default function App() {
           topBar={
             <div className="topbar">
               <span className="row-gap tb-side">
-                <button className="btn ghost tiny" onClick={() => setModal('rules')}>{t('Rules')}</button>
+                <button className="btn ghost tiny" onClick={() => setModal('score')}>{t('Score')}</button>
               </span>
               <span className="tb-title" onClick={() => setShowTiming((v) => !v)}>
                 <span className={`conn ${remote.connected ? 'on' : 'off'}`} /> {t('Room {c} · Hand {n} · to {s}', { c: room.code, n: v.handNumber, s: v.settings.endScore })}
@@ -287,6 +288,7 @@ export default function App() {
               }} />
           </>}
           overlay={<>
+            {modal === 'score' && <Modal title={t('Score')} onClose={() => setModal(null)} wide><ScoreSheet view={v} seats={ctl.seats} mySeat={ctl.mySeat} /></Modal>}
             {room.phase === 'handOver' && v.handResult && (
               <HandSummary view={v} seats={ctl.seats} mySeat={ctl.mySeat} readyNext={room.readyNext} onContinue={() => call('game:readyNext')}
                 waitingNote={room.readyNext[ctl.mySeat] ? t('Waiting for everyone to review the results.') : undefined} />

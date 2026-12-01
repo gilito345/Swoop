@@ -88,6 +88,42 @@ export function GameOver({ view, seats, mySeat, actions }: { view: PlayerView; s
   );
 }
 
+/** Running score sheet: the total so far, then each finished hand's penalties (newest first). */
+export function ScoreSheet({ view, seats, mySeat }: { view: PlayerView; seats: SeatMeta[]; mySeat: number }) {
+  const lowest = Math.min(...view.scores);
+  const hands = [...view.history].reverse();
+  return (
+    <div className="score-sheet">
+      <div className="sc-scroll">
+        <table className="sc-table">
+          <thead>
+            <tr>
+              <th className="sc-hand">{t('Hand')}</th>
+              {[0, 1, 2, 3].map((s) => (
+                <th key={s} className={s === mySeat ? 'me' : ''}><span className="avatar">{seats[s]?.avatar}</span><span className="sc-name">{seats[s]?.name}</span></th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="sc-total">
+              <td className="sc-hand">{t('Total')}</td>
+              {view.scores.map((sc, s) => <td key={s} className={`${s === mySeat ? 'me' : ''} ${view.history.length && sc === lowest ? 'lead' : ''}`}>{sc}</td>)}
+            </tr>
+            {hands.map((h) => (
+              <tr key={h.handNumber}>
+                <td className="sc-hand">{h.handNumber}</td>
+                {h.penalties.map((p, s) => <td key={s} className={s === mySeat ? 'me' : ''}>{s === h.winner ? <span className="sc-won" title={t('Went out')}>🏆 0</span> : `+${p}`}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!hands.length && <p className="muted">{t('No hands finished yet.')}</p>}
+      <p className="muted tiny-text">{t('Lowest total wins. The game ends when anyone reaches {s} points.', { s: view.settings.endScore })}</p>
+    </div>
+  );
+}
+
 /** Rules as [kind, text] rows; text is an English key (translated) and supports **bold**. */
 const RULES: ['p' | 'h' | 'li', string][] = [
   ['p', '**Goal:** get rid of every card you own - hand, face-up table cards and face-down Mystery Cards - while collecting the fewest penalty points. The game ends when someone reaches the target score (default 300); the lowest total wins.'],
