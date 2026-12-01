@@ -23,6 +23,8 @@ export interface MoveRecord {
   agreed: boolean;
   /** How much better Super Hard scored its own choice than the human's (0 when they agree; null if unknown). */
   gap: number | null;
+  /** AI level of the game (easy / medium / hard / superhard). */
+  difficulty?: string;
   /** Disagreements only: the position as the player saw it, plus both actions, for replaying later. */
   data?: { view: PlayerView; humanAction: Action; aiAction: Action };
 }
@@ -38,6 +40,8 @@ export interface HandRecord {
   won: boolean;
   points: number;
   total: number;
+  /** AI level of the game (easy / medium / hard / superhard). */
+  difficulty?: string;
   /** Set on the last hand of a game: final place (1-4). */
   place?: number;
 }
@@ -83,7 +87,7 @@ export function moveRecord(base: Pick<MoveRecord, 'source' | 'room' | 'game' | '
   const a = analyzeMove(view, action);
   if (!a) return null;
   return {
-    ...base, hand: view.handNumber, seat: view.seat!, human: a.human, ai: a.ai, agreed: a.agreed, gap: a.gap,
+    ...base, hand: view.handNumber, seat: view.seat!, difficulty: view.settings?.aiDifficulty, human: a.human, ai: a.ai, agreed: a.agreed, gap: a.gap,
     ...(a.agreed ? {} : { data: { view: slimView(view), humanAction: action, aiAction: a.aiAction } })
   };
 }
@@ -93,7 +97,7 @@ export function handRecords(state: GameState, seats: { seat: number; player: str
   const r = state.handResult;
   if (!r) return [];
   return seats.map(({ seat, player, name }) => ({
-    ...base, game: state.gameId, hand: r.handNumber, seat, player, name,
+    ...base, game: state.gameId, hand: r.handNumber, seat, player, name, difficulty: state.settings?.aiDifficulty,
     won: r.winner === seat, points: r.penalties[seat], total: r.totals[seat],
     ...(state.gameResult ? { place: state.gameResult.rankings.find((x) => x.seat === seat)?.place } : {})
   }));
@@ -102,6 +106,7 @@ export function handRecords(state: GameState, seats: { seat: number; player: str
 // ---------------------------------------------------------------- checking uploads (solo games)
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 const int = (v: unknown) => (Number.isFinite(v) ? Math.trunc(v as number) : 0);
+const level = (v: unknown) => (['easy', 'medium', 'hard', 'superhard'].includes(v as string) ? { difficulty: v as string } : {});
 
 /** Validate and trim records sent by a phone. Anything malformed is dropped. */
 export function cleanUpload(body: { moves?: unknown; hands?: unknown }): { moves: MoveRecord[]; hands: HandRecord[] } {
@@ -113,7 +118,7 @@ export function cleanUpload(body: { moves?: unknown; hands?: unknown }): { moves
     const data = x.data && JSON.stringify(x.data).length <= 12_000 ? x.data as MoveRecord['data'] : undefined;
     moves.push({
       source: 'solo', game: str(x.game, 40), hand: int(x.hand), seat: int(x.seat), player: str(x.player, 40), name: str(x.name, 24),
-      human: str(x.human, 40), ai: str(x.ai, 40), agreed: x.agreed === true, gap: Number.isFinite(x.gap) ? Number(x.gap) : null,
+      ...level(x.difficulty), human: str(x.human, 40), ai: str(x.ai, 40), agreed: x.agreed === true, gap: Number.isFinite(x.gap) ? Number(x.gap) : null,
       ...(data ? { data } : {})
     });
   }
@@ -122,7 +127,7 @@ export function cleanUpload(body: { moves?: unknown; hands?: unknown }): { moves
     const x = h as Record<string, unknown>;
     hands.push({
       source: 'solo', game: str(x.game, 40), hand: int(x.hand), seat: int(x.seat), player: str(x.player, 40), name: str(x.name, 24),
-      won: x.won === true, points: int(x.points), total: int(x.total), ...(Number.isFinite(x.place) ? { place: int(x.place) } : {})
+      ...level(x.difficulty), won: x.won === true, points: int(x.points), total: int(x.total), ...(Number.isFinite(x.place) ? { place: int(x.place) } : {})
     });
   }
   return { moves, hands };

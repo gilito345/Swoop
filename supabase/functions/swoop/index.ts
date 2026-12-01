@@ -47,6 +47,8 @@ create table if not exists public.swoop_hands (
 create index if not exists swoop_moves_game_idx on public.swoop_moves (game, hand, seat);
 create index if not exists swoop_hands_game_idx on public.swoop_hands (game, hand, seat);
 alter table public.swoop_moves enable row level security;
+alter table public.swoop_moves add column if not exists difficulty text;
+alter table public.swoop_hands add column if not exists difficulty text;
 alter table public.swoop_hands enable row level security;
 `;
 
@@ -166,16 +168,16 @@ const repo = {
       if (moves.length) {
         const rows = moves.map((m) => ({
           source: m.source, room: m.room ?? null, game: m.game, hand: m.hand, seat: m.seat, player: m.player, name: m.name,
-          human: m.human, ai: m.ai, agreed: m.agreed, gap: m.gap ?? null, data: m.data ? JSON.stringify(m.data) : null
+          human: m.human, ai: m.ai, agreed: m.agreed, gap: m.gap ?? null, data: m.data ? JSON.stringify(m.data) : null, difficulty: m.difficulty ?? null
         }));
-        await sql`insert into public.swoop_moves ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'human', 'ai', 'agreed', 'gap', 'data')}`;
+        await sql`insert into public.swoop_moves ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'human', 'ai', 'agreed', 'gap', 'data', 'difficulty')}`;
       }
       if (hands.length) {
         const rows = hands.map((h) => ({
           source: h.source, room: h.room ?? null, game: h.game, hand: h.hand, seat: h.seat, player: h.player, name: h.name,
-          won: h.won, points: h.points, total: h.total, place: h.place ?? null
+          won: h.won, points: h.points, total: h.total, place: h.place ?? null, difficulty: h.difficulty ?? null
         }));
-        await sql`insert into public.swoop_hands ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'won', 'points', 'total', 'place')}`;
+        await sql`insert into public.swoop_hands ${sql(rows, 'source', 'room', 'game', 'hand', 'seat', 'player', 'name', 'won', 'points', 'total', 'place', 'difficulty')}`;
       }
     })().catch((e) => { console.error('logTraining', e); if (wait) throw e; });
     if (wait) await job; else inBackground(job);

@@ -285,6 +285,7 @@ describe('fair play and synchronisation', () => {
     }
     // One hand row per opted-in human; nobody else's hidden cards stored.
     expect(repo.hands.map((h) => h.name).sort()).toEqual(['Gilito', 'Primo']);
+    expect(repo.hands.every((h) => !!h.difficulty) && repo.moves.every((m) => !!m.difficulty)).toBe(true);
     expect(repo.hands.filter((h) => h.won).length).toBeLessThanOrEqual(1);
     const otherHands = repo.moves.filter((m) => m.data).flatMap((m) => m.data!.view.players.filter((_, i) => i !== m.seat).map((p) => p.hand));
     expect(otherHands.every((h) => h === undefined)).toBe(true);
