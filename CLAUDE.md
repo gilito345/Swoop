@@ -17,6 +17,7 @@ Swoop is a finished, tested web card game: a React/TypeScript client plus an aut
 - `src/client/lib/supabase.ts`: HTTPS calls to the function, plus a minimal Realtime (Phoenix) websocket client
 - `src/client/lib/controllers.ts`: `useRemote` (heartbeat, ticks at `dueAt`, versioned views)
 - `.github/workflows/deploy.yml`: test → deploy function → build → Pages → smoke test
+- `src/shared/lookahead.ts`: Super Hard's move choice. Plays out the rest of the hand from guessed hidden cards (only what that seat can see, plus `memory.ts`: who publicly collected what) for Super Hard's best 3 heuristic options, 250 ms budget. `ai.ts` holds the heuristics (Easy–Hard use them directly)
 - `src/shared/training.ts`: recording human moves vs Super Hard's top choice (online: roomcore/service → `swoop_moves` / `swoop_hands`; solo: `src/client/lib/training.ts` uploads batches via `log:upload`). Opt-out: Settings → Help improve the AI
 - `scripts/export-training.mjs` / `scripts/analyze-training.mjs`: download the recordings and summarise where good players disagree with Super Hard. The repo is PUBLIC: never print names or positions in Actions logs or artifacts (`.github/workflows/export-training.yml` prints counts only)
 

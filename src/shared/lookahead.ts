@@ -1,4 +1,4 @@
-// Look-ahead for Super Hard: before choosing, play out the rest of the hand several times for each of the
+// Super Hard's look-ahead: before choosing, play out the rest of the hand several times for each of the
 // best few moves, guessing the hidden cards differently each time, and pick the move that works out best.
 // The guesses only use what this seat can see: its own cards, face-up cards, the Pile, cards removed by
 // Swoops, and (with card memory) the cards other players were seen to collect.
@@ -21,6 +21,9 @@ export const LOOK = {
   /** Only overrule Super Hard's own first choice if another move averages at least this many points better. */
   margin: 3
 };
+
+/** Difficulties that use look-ahead ('lookahead' is the retired name of the same level). */
+export const usesLookahead = (d: string) => d === 'superhard' || d === 'lookahead';
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -85,7 +88,7 @@ function playOut(st: GameState, seat: number, rand: () => number): number {
   return (opp.reduce((a, b) => a + b, 0) / opp.length) * LOOK.oppWeight - r.penalties[seat];
 }
 
-/** Super Hard with look-ahead. Falls back to the plain choice when there's nothing to compare. */
+/** Super Hard's move. Falls back to the plain heuristic choice when there's nothing to compare. */
 export function lookaheadAction(view: PlayerView, mem: CardMemory | undefined, rand: () => number = Math.random): Action {
   const cands = candidates(view, 'superhard', mem).sort((a, b) => b.score - a.score);
   if (!cands.length) throw new Error('AI has no legal action');

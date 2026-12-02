@@ -11,7 +11,7 @@
 import { applyAction, createGame, EngineError, nextHand, viewFor } from './engine';
 import { chooseAction } from './ai';
 import { CardMemory } from './memory';
-import { lookaheadAction } from './lookahead';
+import { lookaheadAction, usesLookahead } from './lookahead';
 import { AVATARS, QUICK_MESSAGES, REACTIONS } from './protocol';
 import type { Ack, ChatMessage, RoomPhase, RoomView, SeatView } from './protocol';
 import { DEFAULT_SETTINGS } from './types';
@@ -494,7 +494,7 @@ export class RoomOps {
     if (auto.timeout) this.system(`${room.seats[seatIdx].name} ran out of time - auto-play.`);
     const view = viewFor(g, seatIdx);
     const mem = CardMemory.fromLog(g.log, view);
-    const action = auto.difficulty === 'lookahead' ? lookaheadAction(view, mem) : chooseAction(view, auto.difficulty, Math.random, mem);
+    const action = usesLookahead(auto.difficulty) ? lookaheadAction(view, mem) : chooseAction(view, auto.difficulty, Math.random, mem);
     const err = this.apply(seatIdx, action);
     if (err) console.error('AI produced invalid action', err, action);
   }
@@ -559,7 +559,7 @@ function cleanSettings(s: GameSettings): GameSettings {
     maxFourMatching: !!s.maxFourMatching,
     allowAddAfterCollect: !!s.allowAddAfterCollect,
     allowNewMysterySameTurn: !!s.allowNewMysterySameTurn,
-    aiDifficulty: pick(s.aiDifficulty, ['easy', 'medium', 'hard', 'superhard', 'lookahead'], 'medium'),
+    aiDifficulty: pick(s.aiDifficulty === 'lookahead' ? 'superhard' : s.aiDifficulty, ['easy', 'medium', 'hard', 'superhard'], 'medium'),
     endScore: pick(Number(s.endScore) as GameSettings['endScore'], [100, 200, 300, 500], 300),
     turnTimer: pick(Number(s.turnTimer) as GameSettings['turnTimer'], [0, 30, 60, 120], 0),
     graceSeconds: pick(Number(s.graceSeconds), [30, 60, 120, 300], 60),

@@ -53,6 +53,7 @@ export const DEFAULT_PREFS: Prefs = {
 export const loadPrefs = () => {
   const p = read<Prefs>('swoop.prefs', DEFAULT_PREFS);
   p.soloSettings = { ...DEFAULT_SETTINGS, ...p.soloSettings };
+  if (p.soloSettings.aiDifficulty === 'lookahead') p.soloSettings.aiDifficulty = 'superhard'; // retired secret level
   return p;
 };
 export const savePrefs = (p: Prefs) => write('swoop.prefs', p);
@@ -102,7 +103,11 @@ export function recordProgress(view: PlayerView, key: string, multiplayer: boole
 }
 
 export interface SoloSave { id: string; state: GameState; names: string[]; savedAt: number }
-export const loadSolo = () => readRaw<SoloSave>('swoop.solo');
+export const loadSolo = () => {
+  const s = readRaw<SoloSave>('swoop.solo');
+  if (s?.state?.settings?.aiDifficulty === 'lookahead') s.state.settings.aiDifficulty = 'superhard'; // retired secret level
+  return s;
+};
 export const saveSolo = (s: SoloSave) => write('swoop.solo', s);
 export const clearSolo = () => { try { localStorage.removeItem('swoop.solo'); } catch { /* ignore */ } };
 

@@ -16,20 +16,6 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
     onChange?.(p);
   };
   const [superWarning, setSuperWarning] = useState(false);
-  // Secret: keep the Super Hard pop-up open for 15 seconds (with the app in view) to unlock Look Ahead.
-  const [revealed, setRevealed] = useState(false);
-  useEffect(() => {
-    if (!superWarning) { setRevealed(false); return; }
-    let shown = 0;
-    let last = Date.now();
-    const id = setInterval(() => {
-      const t2 = Date.now();
-      if (document.visibilityState === 'visible') shown += t2 - last;
-      last = t2;
-      if (shown >= 15000) { clearInterval(id); setRevealed(true); onChange?.({ aiDifficulty: 'lookahead' }); }
-    }, 250);
-    return () => clearInterval(id);
-  }, [superWarning]); // eslint-disable-line react-hooks/exhaustive-deps
   const Toggle = ({ k, label, help }: { k: 'maxFourMatching' | 'allowAddAfterCollect' | 'allowNewMysterySameTurn' | 'chatEnabled'; label: string; help?: string }) => (
     <label className="setting toggle">
       <span><b>{t(label)}</b>{help && <small>{t(help)}</small>}</span>
@@ -54,7 +40,7 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
       <Toggle k="maxFourMatching" label="Max four matching cards" help="A single play can't push a run past four" />
       <Toggle k="allowAddAfterCollect" label="Add matching cards after collecting" />
       <Toggle k="allowNewMysterySameTurn" label="Play newly uncovered Mystery Card same turn" />
-      <Choice k="aiDifficulty" label="AI difficulty" options={(['easy', 'medium', 'hard', 'superhard'] as const).map((d) => [d, d === 'superhard' && value.aiDifficulty === 'lookahead' ? `${difficultyName('superhard')} 👁️` : difficultyName(d)] as [typeof d, string])} />
+      <Choice k="aiDifficulty" label="AI difficulty" options={(['easy', 'medium', 'hard', 'superhard'] as const).map((d) => [d, difficultyName(d)] as [typeof d, string])} />
       <Choice k="endScore" label="Game ends at" options={[[100, '100'], [200, '200'], [300, '300'], [500, '500']]} />
       {multiplayer && (
         <>
@@ -64,18 +50,10 @@ export function RuleSettings({ value, onChange, disabled, multiplayer }: {
         </>
       )}
       {superWarning && (
-        revealed ? (
-          <Modal title={`${t('Look Ahead')} 👁️`} onClose={() => setSuperWarning(false)}>
-            <p className="offer-text secret-reveal"><Rich inline text={t('You found the **secret difficulty**. These bots play out the rest of the hand in their heads before every move.')} /></p>
-            <p className="muted tiny-text">{t('Pick Super Hard again any time to go back.')}</p>
-            <div className="row-end"><button className="btn primary" onClick={() => setSuperWarning(false)}>{t("I'm ready")}</button></div>
-          </Modal>
-        ) : (
           <Modal title={`${t('Super Hard')} 🔥`} onClose={() => setSuperWarning(false)}>
             <p className="offer-text"><Rich inline text={t('This AI was hand-trained by **Gilito**. Good luck.')} /></p>
             <div className="row-end"><button className="btn primary" onClick={() => setSuperWarning(false)}>{t('Bring it on')}</button></div>
           </Modal>
-        )
       )}
     </div>
   );

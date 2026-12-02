@@ -11,9 +11,9 @@ export interface Card {
 }
 
 /**
- * 'superhard' is Hard plus the "keep your low cards for later" strategy (src/shared/ai.ts).
- * 'lookahead' is the secret level: Super Hard that plays out the rest of the hand before each move
- * (src/shared/lookahead.ts). Unlocked by keeping the Super Hard pop-up open for 15 seconds.
+ * 'superhard' plays out the rest of the hand before each move (src/shared/lookahead.ts), starting from
+ * the "keep your low cards for later" heuristics in src/shared/ai.ts.
+ * 'lookahead' is a retired name for the same thing (it was a secret level for a day); treat it as 'superhard'.
  */
 export type Difficulty = 'easy' | 'medium' | 'hard' | 'superhard' | 'lookahead';
 
