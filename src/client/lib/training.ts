@@ -112,6 +112,10 @@ export function surprisingMove(view: PlayerView, action: Action, name: string): 
   let a;
   try { a = analyzeMove(view, action); } catch { a = null; }
   if (!a || a.agreed || (a.gap !== null && a.gap < ASK_GAP)) return null;
+  // Don't ask about moves that come to the same thing: a tie (10 vs Joker), or Swooping with one 10 or
+  // Joker vs several (you go again after a Swoop, so you can play the next one then).
+  if (a.gap !== null && a.gap < 1) return null;
+  if (a.human.startsWith('swoop') && a.ai.startsWith('swoop')) return null;
   return { view, action, human: a.human, ai: a.ai, gap: a.gap, aiAction: a.aiAction };
 }
 
