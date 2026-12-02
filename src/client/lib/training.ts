@@ -98,7 +98,7 @@ export function clearTraining() {
 
 // ---------------------------------------------------------------- "why did you play that?"
 /** Players asked to explain surprising moves (lower case). */
-const ASK_NAMES = ['gilito'];
+const ASK_NAMES: string[] = []; // was ['gilito']; turned off Dec 1 2026 (add a name back to turn it on)
 /** Only ask when Super Hard liked its own move at least this much more (its own scale; 0 = every disagreement). */
 export const ASK_GAP = 0;
 
